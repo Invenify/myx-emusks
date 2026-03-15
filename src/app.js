@@ -6,7 +6,6 @@ import yaml from 'js-yaml';
 import Emusks from './emusks-local/index.js';
 
 // --- CHARGER .ENV EN LOCAL (pas en prod Render) ---
-// dotenv ne charge que si NODE_ENV !== 'production' ou si fichier existe
 if (fs.existsSync(path.join(process.cwd(), '.env'))) {
     import('dotenv').then(({ config }) => config());
 }
@@ -15,8 +14,7 @@ if (fs.existsSync(path.join(process.cwd(), '.env'))) {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// --- LECTURE DE LA CONFIGURATION (YAML ou JSON) ---
-// ⚠️ ORDRE DE PRIORITÉ : Env vars > config.yml > defaults
+// --- LECTURE DE LA CONFIGURATION ---
 let configFromFile = {};
 const configPaths = [
     path.join(__dirname, 'config.yml'),
@@ -55,8 +53,6 @@ console.log('');
 
 // --- INITIALISATION EXPRESS ---
 const app = express();
-
-// Middleware pour parser le JSON (avec limite augmentée)
 app.use(express.json({ limit: '10mb' }));
 
 // Logging des requêtes (seulement en dev)
@@ -67,7 +63,7 @@ if (NODE_ENV === 'development') {
     });
 }
 
-// --- ENDPOINT DE SANTÉ (Health Check) ---
+// --- ENDPOINT DE SANTÉ ---
 app.get('/health', (req, res) => {
     res.json({
         status: 'ok',
@@ -114,14 +110,12 @@ const authMiddleware = (req, res, next) => {
     next();
 };
 
-// Appliquer l'authentification uniquement sur les routes API
 app.use('/api', authMiddleware);
 
 // --- ENDPOINT PROXY DYNAMIQUE ---
 app.post('/api/twitter/call', async (req, res) => {
     const { auth_token, proxy, domain, method, args } = req.body;
 
-    // Validation des paramètres requis
     if (!auth_token) {
         return res.status(400).json({
             error: "auth_token requis.",
@@ -139,22 +133,17 @@ app.post('/api/twitter/call', async (req, res) => {
     console.log(`📡 Requête reçue: ${domain}.${method}()`);
 
     let client = null;
-
-    // ✅ CORRECTION CRITIQUE : startTime déclaré AVANT le try/catch
-    let startTime = Date.now();
+    let startTime = Date.now(); // ✅ Déclaré AVANT le try/catch
 
     try {
-        // Initialisation du client Emusks
         client = new Emusks();
 
-        // Connexion avec les paramètres fournis
         await client.login({
             auth_token,
             proxy,
             client: "web"
         });
 
-        // Vérification que la méthode existe
         if (!client[domain] || typeof client[domain][method] !== 'function') {
             const availableDomains = Object.keys(client).filter(k => typeof client[k] === 'object');
             return res.status(400).json({
@@ -164,27 +153,30 @@ app.post('/api/twitter/call', async (req, res) => {
             });
         }
 
-        // Reset startTime juste avant l'exécution de l'action
-        startTime = Date.now();
+        startTime = Date.now(); // Reset avant l'action
 
-        // Exécution de la méthode avec spread operator pour les args
         const result = await client[domain][method](...(args || []));
         const duration = Date.now() - startTime;
+
+        // 🔑 Extraire les rate limits si présents
+        const rateLimits = result?.rate_limit || null;
+        const responseData = result?.data !== undefined ? result.data : (result?.json ? await result.json() : result);
 
         console.log(`✅ Succès: ${domain}.${method}() en ${duration}ms`);
 
         res.json({
             success: true,
-            data: result,
+            data: responseData,
+            rate_limit: rateLimits,  // 🔑 Forwarder à Laravel
             meta: {
                 duration_ms: duration,
                 timestamp: new Date().toISOString(),
-                endpoint: `${domain}.${method}`
+                endpoint: `${domain}.${method}`,
+                status: result?.status,
             }
         });
 
     } catch (error) {
-        // ✅ CORRECTION : startTime est maintenant accessible dans catch
         const duration = Date.now() - startTime;
 
         console.error(`❌ [ERREUR] Action: ${domain}.${method}`);
@@ -195,18 +187,22 @@ app.post('/api/twitter/call', async (req, res) => {
             console.error(error.stack);
         }
 
+        // 🔑 Extraire les rate limits même en cas d'erreur
+        const rateLimits = error?.rate_limit || null;
+
         res.status(500).json({
             success: false,
             error: error.message || "Erreur interne du serveur",
-            details: error.response?.data || error.response?.body || null,
+            details: error?.response?.body || error?.response?.data || null,
+            rate_limit: rateLimits,  // 🔑 Forwarder même en erreur
             meta: {
                 duration_ms: duration,
                 timestamp: new Date().toISOString(),
-                endpoint: `${domain}.${method}`
+                endpoint: `${domain}.${method}`,
+                status: error?.response?.status,
             }
         });
     } finally {
-        // Nettoyage si nécessaire
         if (client && typeof client.logout === 'function') {
             // optionnel: await client.logout();
         }
@@ -247,7 +243,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     console.log('');
 });
 
-// --- GESTION DES SIGNAUX POUR ARRÊT PROPRE ---
+// --- GESTION DES SIGNAUX ---
 process.on('SIGTERM', () => {
     console.log('📶 Signal SIGTERM reçu, fermeture en cours...');
     server.close(() => {
@@ -264,7 +260,6 @@ process.on('SIGINT', () => {
     });
 });
 
-// Gestion des erreurs non capturées
 process.on('uncaughtException', (err) => {
     console.error('💥 Exception non capturée:', err);
     process.exit(1);

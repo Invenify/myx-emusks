@@ -37,6 +37,24 @@ const GRAPHQL_ENDPOINTS = {
 
 export { GRAPHQL_ENDPOINTS };
 
+// --- UTILITAIRE : Extraire les headers de rate limit ---
+function extractRateLimitHeaders(headers) {
+  const h = headers || {};
+
+  const limit = parseInt(h['x-rate-limit-limit'] || h['x-app-limit-limit'] || '0', 10);
+  const remaining = parseInt(h['x-rate-limit-remaining'] || h['x-app-limit-remaining'] || '0', 10);
+  const reset = parseInt(h['x-rate-limit-reset'] || '0', 10);
+  const retryAfter = parseInt(h['retry-after'] || '0', 10);
+
+  return {
+    limit,
+    remaining,
+    reset,
+    retryAfter,
+    hasLimits: limit > 0 || remaining > 0 || reset > 0,
+  };
+}
+
 export default async function graphql(queryName, { variables, fieldToggles, body, headers } = {}) {
   const entry = graphqlApi[queryName];
   if (!entry) {
@@ -50,7 +68,7 @@ export default async function graphql(queryName, { variables, fieldToggles, body
   const endpoint = GRAPHQL_ENDPOINTS[endpointName];
   if (!endpoint) {
     throw new Error(
-      `unknown graphql endpoint "${endpointName}", expected: ${Object.keys(GRAPHQL_ENDPOINTS).join(", ")}`,
+        `unknown graphql endpoint "${endpointName}", expected: ${Object.keys(GRAPHQL_ENDPOINTS).join(", ")}`,
     );
   }
 
@@ -86,7 +104,7 @@ export default async function graphql(queryName, { variables, fieldToggles, body
   const pathname = url.pathname;
 
   const useTransactionIds =
-    this.transactionIds !== undefined ? this.transactionIds : endpointName === "web";
+      this.transactionIds !== undefined ? this.transactionIds : endpointName === "web";
 
   const requestHeaders = {
     accept: "*/*",
@@ -106,7 +124,7 @@ export default async function graphql(queryName, { variables, fieldToggles, body
     "sec-fetch-site": endpoint.secFetchSite,
     "sec-gpc": "1",
     cookie:
-      this.auth.client.headers.cookie + (this.elevatedCookies ? `; ${this.elevatedCookies}` : ""),
+        this.auth.client.headers.cookie + (this.elevatedCookies ? `; ${this.elevatedCookies}` : ""),
     ...headers,
   };
 
@@ -118,14 +136,14 @@ export default async function graphql(queryName, { variables, fieldToggles, body
       this.auth.generateTransactionId = transaction.generateTransactionId.bind(transaction);
     }
     requestHeaders["x-client-transaction-id"] = await this.auth.generateTransactionId(
-      method.toUpperCase(),
-      pathname,
+        method.toUpperCase(),
+        pathname,
     );
   }
 
   const cycleTLS = await getCycleTLS();
-  const res = await (
-    await cycleTLS(
+
+  const rawResponse = await cycleTLS(
       finalUrl,
       {
         headers: requestHeaders,
@@ -137,12 +155,41 @@ export default async function graphql(queryName, { variables, fieldToggles, body
         referrer: endpoint.referrer,
       },
       method,
-    )
-  ).json();
+  );
 
-  if (res?.errors?.[0]) {
-    throw new Error(res.errors.map((err) => err.message).join(", "));
+  // 🔑 EXTRAIRE LES RATE LIMITS
+  const rateLimits = extractRateLimitHeaders(rawResponse.headers);
+
+  // Parser la réponse JSON
+  let jsonData;
+  try {
+    jsonData = JSON.parse(rawResponse.body);
+  } catch {
+    jsonData = { raw: rawResponse.body };
   }
 
-  return res;
+  // Gestion des erreurs GraphQL
+  if (jsonData?.errors?.[0]) {
+    const error = new Error(jsonData.errors.map((err) => err.message).join(", "));
+    error.rate_limit = rateLimits;
+    error.response = {
+      status: rawResponse.status,
+      headers: rawResponse.headers,
+      body: jsonData,
+    };
+    throw error;
+  }
+
+  // Retourner un objet enrichi compatible Laravel
+  return {
+    status: rawResponse.status,
+    statusText: rawResponse.statusText,
+    headers: rawResponse.headers,
+    body: rawResponse.body,
+    data: jsonData?.data,
+    json: async () => jsonData,
+    rate_limit: rateLimits,
+    endpoint: queryName,
+    timestamp: new Date().toISOString(),
+  };
 }

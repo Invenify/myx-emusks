@@ -1,6 +1,25 @@
 import getCycleTLS from "./cycletls.js";
 import v1_1Api from "./static/v1.1.js";
 
+// --- UTILITAIRE : Extraire les headers de rate limit ---
+function extractRateLimitHeaders(headers) {
+  // CycleTLS retourne les headers en lowercase
+  const h = headers || {};
+
+  const limit = parseInt(h['x-rate-limit-limit'] || h['x-app-limit-limit'] || '0', 10);
+  const remaining = parseInt(h['x-rate-limit-remaining'] || h['x-app-limit-remaining'] || '0', 10);
+  const reset = parseInt(h['x-rate-limit-reset'] || '0', 10);
+  const retryAfter = parseInt(h['retry-after'] || '0', 10);
+
+  return {
+    limit,
+    remaining,
+    reset,
+    retryAfter,
+    hasLimits: limit > 0 || remaining > 0 || reset > 0,
+  };
+}
+
 export default async function v1_1(queryName, { params, body, headers } = {}) {
   let entry = v1_1Api[queryName];
   if (!entry) {
@@ -11,7 +30,7 @@ export default async function v1_1(queryName, { params, body, headers } = {}) {
 
   let finalUrl = baseUrl;
 
-  // --- Query string pour GET (inchangé) ---
+  // Query string pour GET
   if (params && Object.keys(params).length) {
     const searchParams = new URLSearchParams(params);
     const separator = baseUrl.includes("?") ? "&" : "?";
@@ -21,31 +40,27 @@ export default async function v1_1(queryName, { params, body, headers } = {}) {
   const url = new URL(finalUrl);
   const pathname = url.pathname;
 
-  // --- 🔧 CORRECTION : Gestion du Content-Type et du body ---
+  // --- Gestion du Content-Type et du body ---
   let contentType = "application/json";
   let finalBody = body;
 
   // Pour POST/PUT/PATCH : encoder en form-urlencoded comme Twitter l'attend
   if (["POST", "PUT", "PATCH"].includes(method.toUpperCase())) {
-    // Merge params + body si les deux sont fournis (comme array_merge en PHP)
     const mergedBody = params && body
         ? { ...params, ...body }
         : (params || body);
 
     if (mergedBody && typeof mergedBody === "object" && !(mergedBody instanceof URLSearchParams)) {
-      // 🔑 Encoder en form-urlencoded (équivalent de http_build_query en PHP)
       finalBody = new URLSearchParams(mergedBody).toString();
       contentType = "application/x-www-form-urlencoded";
     }
-    // Si body est déjà une string, on le garde tel quel
   }
-  // --- Fin correction ---
 
   const requestHeaders = {
     accept: "*/*",
     "accept-language": "en-US,en;q=0.9",
     authorization: `Bearer ${this.auth.client.bearer}`,
-    "content-type": contentType,  // 🔧 Dynamique au lieu de hardcoded JSON
+    "content-type": contentType,
     "x-csrf-token": this.auth.csrfToken,
     "x-twitter-active-user": "yes",
     "x-twitter-auth-type": "OAuth2Session",
@@ -69,17 +84,38 @@ export default async function v1_1(queryName, { params, body, headers } = {}) {
 
   const cycleTLS = await getCycleTLS();
 
-  return await cycleTLS(
+  const response = await cycleTLS(
       finalUrl,
       {
         headers: requestHeaders,
         userAgent: this.auth.client.fingerprints.userAgent,
         ja3: this.auth.client.fingerprints.ja3,
         ja4r: this.auth.client.fingerprints.ja4r,
-        body: finalBody,  // 🔧 Body correctement encodé
+        body: finalBody,
         proxy: this.proxy || undefined,
         referrer: "https://x.com/",
       },
       method,
   );
+
+  // 🔑 EXTRAIRE LES RATE LIMITS
+  const rateLimits = extractRateLimitHeaders(response.headers);
+
+  // Retourner un objet enrichi compatible Laravel
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+    body: response.body,
+    json: async () => {
+      try {
+        return JSON.parse(response.body);
+      } catch {
+        return { raw: response.body };
+      }
+    },
+    rate_limit: rateLimits,
+    endpoint: queryName,
+    timestamp: new Date().toISOString(),
+  };
 }
