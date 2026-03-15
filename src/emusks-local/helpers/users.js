@@ -181,44 +181,75 @@ export async function follow(userId) {
 }
 
 export async function unfollow(userId) {
-  const res = await this.v1_1("friendships/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+  const params = new URLSearchParams({ user_id: userId });
+
+  const res = await this.v1_1("friendships/destroy.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
 
 export async function block(userId) {
-  const res = await this.v1_1("blocks/create", {
-    body: JSON.stringify({ user_id: userId }),
+  const params = new URLSearchParams({ user_id: userId });
+
+  const res = await this.v1_1("blocks/create.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
 
 export async function unblock(userId) {
-  const res = await this.v1_1("blocks/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+  const params = new URLSearchParams({ user_id: userId });
+
+  const res = await this.v1_1("blocks/destroy.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
 
 export async function mute(userId) {
-  const res = await this.v1_1("mutes/users/create", {
-    body: JSON.stringify({ user_id: userId }),
+  const params = new URLSearchParams({ user_id: userId });
+
+  const res = await this.v1_1("mutes/users/create.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
 
 export async function unmute(userId) {
-  const res = await this.v1_1("mutes/users/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+  const params = new URLSearchParams({ user_id: userId });
+
+  const res = await this.v1_1("mutes/users/destroy.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
+
 
 export async function removeFollower(userId) {
   return await this.graphql("RemoveFollower", {
@@ -254,23 +285,39 @@ export async function lookup(params = {}) {
 }
 
 export async function updateProfile(params = {}) {
-  const res = await this.v1_1("account/update_profile", {
-    body: JSON.stringify(params),
+  const res = await this.v1_1("account/update_profile.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(params).toString(),
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
 }
 
 export async function updateProfileImage(imageData) {
-  const res = await this.v1_1("account/update_profile_image", {
-    body: JSON.stringify({ image: imageData }),
+  const params = new URLSearchParams({ image: imageData });
+
+  const res = await this.v1_1("account/update_profile_image.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   return await res.json();
 }
 
 export async function updateProfileBanner(bannerData) {
-  const res = await this.v1_1("account/update_profile_banner", {
-    body: JSON.stringify({ banner: bannerData }),
+  const params = new URLSearchParams({ banner: bannerData });
+
+  const res = await this.v1_1("account/update_profile_banner.json", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),
   });
   return await res.json();
 }
