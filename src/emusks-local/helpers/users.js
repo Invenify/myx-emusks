@@ -174,7 +174,7 @@ export async function followersYouKnow(userId, opts = {}) {
 
 export async function follow(userId) {
   const res = await this.v1_1("friendships/create", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
@@ -190,7 +190,7 @@ export async function unfollow(userId) {
 
 export async function block(userId) {
   const res = await this.v1_1("blocks/create", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
@@ -198,7 +198,7 @@ export async function block(userId) {
 
 export async function unblock(userId) {
   const res = await this.v1_1("blocks/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
@@ -206,7 +206,7 @@ export async function unblock(userId) {
 
 export async function mute(userId) {
   const res = await this.v1_1("mutes/users/create", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
@@ -214,7 +214,7 @@ export async function mute(userId) {
 
 export async function unmute(userId) {
   const res = await this.v1_1("mutes/users/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
