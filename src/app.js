@@ -116,6 +116,7 @@ app.use('/api', authMiddleware);
 app.post('/api/twitter/call', async (req, res) => {
     const { auth_token, proxy, domain, method, args } = req.body;
 
+    // Validation des paramètres requis
     if (!auth_token) {
         return res.status(400).json({
             error: "auth_token requis.",
@@ -144,6 +145,7 @@ app.post('/api/twitter/call', async (req, res) => {
             client: "web"
         });
 
+        // Vérification que la méthode existe
         if (!client[domain] || typeof client[domain][method] !== 'function') {
             const availableDomains = Object.keys(client).filter(k => typeof client[k] === 'object');
             return res.status(400).json({
@@ -158,21 +160,83 @@ app.post('/api/twitter/call', async (req, res) => {
         const result = await client[domain][method](...(args || []));
         const duration = Date.now() - startTime;
 
-        // 🔑 Extraire les rate limits si présents
+        // 🔑 Extraire les données et rate limits
+        const responseData = result?.data !== undefined
+            ? result.data
+            : (typeof result?.json === 'function' ? await result.json() : result);
         const rateLimits = result?.rate_limit || null;
-        const responseData = result?.data !== undefined ? result.data : (result?.json ? await result.json() : result);
 
+        // 🔑 DÉTECTION D'ERREUR TWITTER #1: Erreurs dans la réponse
+        if (responseData?.errors && Array.isArray(responseData.errors) && responseData.errors.length > 0) {
+            console.warn(`⚠️ Erreur Twitter: ${domain}.${method}()`, responseData.errors[0]);
+
+            return res.json({
+                success: false,
+                error: responseData.errors[0].message || "Erreur Twitter inconnue",
+                details: {
+                    code: responseData.errors[0].code,
+                    message: responseData.errors[0].message,
+                    errors: responseData.errors
+                },
+                twitter_response: {
+                    status: result?.status,
+                    headers: result?.headers,
+                    body: responseData
+                },
+                rate_limit: rateLimits,
+                meta: {
+                    duration_ms: duration,
+                    timestamp: new Date().toISOString(),
+                    endpoint: `${domain}.${method}`,
+                    status: result?.status,
+                    has_error: true
+                }
+            });
+        }
+
+        // 🔑 DÉTECTION D'ERREUR TWITTER #2: Réponse vide avec statut erreur
+        if ((!responseData || (typeof responseData === 'object' && Object.keys(responseData).length === 0))
+            && result?.status && result.status >= 400) {
+
+            console.warn(`⚠️ Réponse vide avec statut ${result.status}: ${domain}.${method}()`);
+
+            return res.json({
+                success: false,
+                error: `Réponse vide de l'API Twitter (status: ${result.status})`,
+                details: {
+                    status: result.status,
+                    statusText: result.statusText,
+                    hint: "La ressource peut être privée, supprimée, ou votre token n'a pas les permissions"
+                },
+                twitter_response: {
+                    status: result?.status,
+                    headers: result?.headers,
+                    body: result?.body
+                },
+                rate_limit: rateLimits,
+                meta: {
+                    duration_ms: duration,
+                    timestamp: new Date().toISOString(),
+                    endpoint: `${domain}.${method}`,
+                    status: result?.status,
+                    has_error: true
+                }
+            });
+        }
+
+        // ✅ Succès normal
         console.log(`✅ Succès: ${domain}.${method}() en ${duration}ms`);
 
         res.json({
             success: true,
             data: responseData,
-            rate_limit: rateLimits,  // 🔑 Forwarder à Laravel
+            rate_limit: rateLimits,
             meta: {
                 duration_ms: duration,
                 timestamp: new Date().toISOString(),
                 endpoint: `${domain}.${method}`,
                 status: result?.status,
+                has_error: false
             }
         });
 
@@ -181,25 +245,38 @@ app.post('/api/twitter/call', async (req, res) => {
 
         console.error(`❌ [ERREUR] Action: ${domain}.${method}`);
         console.error(`   Message: ${error.message}`);
-        console.error(`   Duration: ${duration}ms`);
 
         if (NODE_ENV === 'development') {
             console.error(error.stack);
         }
 
-        // 🔑 Extraire les rate limits même en cas d'erreur
+        // 🔑 Extraire les détails d'erreur Twitter si disponibles
+        const twitterError = error?.response?.body?.errors?.[0] || error?.details?.errors?.[0];
         const rateLimits = error?.rate_limit || null;
 
         res.status(500).json({
             success: false,
             error: error.message || "Erreur interne du serveur",
-            details: error?.response?.body || error?.response?.data || null,
-            rate_limit: rateLimits,  // 🔑 Forwarder même en erreur
+            details: twitterError ? {
+                code: twitterError.code,
+                message: twitterError.message,
+                errors: error?.response?.body?.errors || error?.details?.errors
+            } : {
+                message: error.message,
+                stack: NODE_ENV === 'development' ? error.stack : undefined
+            },
+            twitter_response: error?.response ? {
+                status: error.response.status,
+                headers: error.response.headers,
+                body: error.response.body
+            } : null,
+            rate_limit: rateLimits,
             meta: {
                 duration_ms: duration,
                 timestamp: new Date().toISOString(),
                 endpoint: `${domain}.${method}`,
                 status: error?.response?.status,
+                has_error: true
             }
         });
     } finally {
