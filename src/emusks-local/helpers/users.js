@@ -173,9 +173,17 @@ export async function followersYouKnow(userId, opts = {}) {
 }
 
 export async function follow(userId) {
+  const params = new URLSearchParams();
+  params.append('user_id', userId);
+
   const res = await this.v1_1("friendships/create", {
-    body: JSON.stringify({ user_id: userId }),
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: params.toString(),  // "user_id=123456"
   });
+
   const json = await res.json();
   return json ? parseUser(json) : res;
 }

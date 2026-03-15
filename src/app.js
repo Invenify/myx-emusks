@@ -5,12 +5,19 @@ import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
 import Emusks from './emusks-local/index.js';
 
+// --- CHARGER .ENV EN LOCAL (pas en prod Render) ---
+// dotenv ne charge que si NODE_ENV !== 'production' ou si fichier existe
+if (fs.existsSync(path.join(process.cwd(), '.env'))) {
+    import('dotenv').then(({ config }) => config());
+}
+
 // --- GESTION DES CHEMINS (ES Modules) ---
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // --- LECTURE DE LA CONFIGURATION (YAML ou JSON) ---
-let config = {};
+// ⚠️ ORDRE DE PRIORITÉ : Env vars > config.yml > defaults
+let configFromFile = {};
 const configPaths = [
     path.join(__dirname, 'config.yml'),
     path.join(__dirname, 'config.yaml'),
@@ -22,7 +29,7 @@ for (const configPath of configPaths) {
     try {
         if (fs.existsSync(configPath)) {
             const fileContents = fs.readFileSync(configPath, 'utf8');
-            config = yaml.load(fileContents);
+            configFromFile = yaml.load(fileContents);
             console.log(`✅ Configuration chargée depuis : ${configPath}`);
             break;
         }
@@ -31,29 +38,31 @@ for (const configPath of configPaths) {
     }
 }
 
-if (Object.keys(config).length === 0) {
-    console.warn("⚠️ Aucun fichier de configuration trouvé, utilisation des variables d'environnement.");
-}
-
-// --- CONFIGURATION ---
-const API_SECRET = config.api_secret || process.env.API_SECRET || 'secret_par_defaut';
-const PORT = config.port || process.env.PORT || 3000;
+// --- CONFIGURATION FINALE (Env vars en priorité) ---
+const API_SECRET = process.env.API_SECRET || configFromFile.api_secret || 'secret_par_defaut';
+const PORT = process.env.PORT || configFromFile.port || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-console.log(`🔧 Environment: ${NODE_ENV}`);
-console.log(`🔐 API Secret configured: ${API_SECRET ? 'Yes' : 'No'}`);
-console.log(`🚀 Port: ${PORT}`);
+console.log('╔════════════════════════════════════════════╗');
+console.log('║       🔧 Configuration du service          ║');
+console.log('╠════════════════════════════════════════════╣');
+console.log(`║  🌍 Environment: ${NODE_ENV.padEnd(24)}║`);
+console.log(`║  🔐 API Secret: ${API_SECRET ? '✓ Configuré' : '✗ Manquant'.padEnd(21)}║`);
+console.log(`║  🚀 Port: ${PORT.toString().padEnd(29)}║`);
+console.log(`║  📁 Config file: ${Object.keys(configFromFile).length > 0 ? 'Loaded' : 'None'.padEnd(22)}║`);
+console.log('╚════════════════════════════════════════════╝');
+console.log('');
 
 // --- INITIALISATION EXPRESS ---
 const app = express();
 
-// Middleware pour parser le JSON (avec limite augmentée si besoin)
+// Middleware pour parser le JSON (avec limite augmentée)
 app.use(express.json({ limit: '10mb' }));
 
 // Logging des requêtes (seulement en dev)
 if (NODE_ENV === 'development') {
     app.use((req, res, next) => {
-        console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+        console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} from ${req.ip}`);
         next();
     });
 }
@@ -64,7 +73,8 @@ app.get('/health', (req, res) => {
         status: 'ok',
         service: 'twitter-worker',
         timestamp: new Date().toISOString(),
-        environment: NODE_ENV
+        environment: NODE_ENV,
+        uptime: process.uptime()
     });
 });
 
@@ -76,7 +86,8 @@ app.get('/', (req, res) => {
         endpoints: {
             health: 'GET /health',
             call: 'POST /api/twitter/call'
-        }
+        },
+        documentation: 'https://github.com/votre-repo/twitter-worker'
     });
 });
 
@@ -121,13 +132,16 @@ app.post('/api/twitter/call', async (req, res) => {
     if (!domain || !method) {
         return res.status(400).json({
             error: "domain et method requis.",
-            hint: "Exemple: domain='twitter', method='search'"
+            hint: "Exemple: domain='users', method='follow'"
         });
     }
 
     console.log(`📡 Requête reçue: ${domain}.${method}()`);
 
     let client = null;
+
+    // ✅ CORRECTION CRITIQUE : startTime déclaré AVANT le try/catch
+    let startTime = Date.now();
 
     try {
         // Initialisation du client Emusks
@@ -142,14 +156,18 @@ app.post('/api/twitter/call', async (req, res) => {
 
         // Vérification que la méthode existe
         if (!client[domain] || typeof client[domain][method] !== 'function') {
+            const availableDomains = Object.keys(client).filter(k => typeof client[k] === 'object');
             return res.status(400).json({
                 error: `La méthode client.${domain}.${method}() n'existe pas.`,
-                available_domains: Object.keys(client).filter(k => typeof client[k] === 'object')
+                available_domains: availableDomains,
+                hint: `Exemple: domain='users', method='getByUsername'`
             });
         }
 
-        // Exécution de la méthode
-        const startTime = Date.now();
+        // Reset startTime juste avant l'exécution de l'action
+        startTime = Date.now();
+
+        // Exécution de la méthode avec spread operator pour les args
         const result = await client[domain][method](...(args || []));
         const duration = Date.now() - startTime;
 
@@ -160,12 +178,14 @@ app.post('/api/twitter/call', async (req, res) => {
             data: result,
             meta: {
                 duration_ms: duration,
-                timestamp: new Date().toISOString()
+                timestamp: new Date().toISOString(),
+                endpoint: `${domain}.${method}`
             }
         });
 
     } catch (error) {
-        const duration = Date.now() - (startTime || Date.now());
+        // ✅ CORRECTION : startTime est maintenant accessible dans catch
+        const duration = Date.now() - startTime;
 
         console.error(`❌ [ERREUR] Action: ${domain}.${method}`);
         console.error(`   Message: ${error.message}`);
@@ -181,7 +201,8 @@ app.post('/api/twitter/call', async (req, res) => {
             details: error.response?.data || error.response?.body || null,
             meta: {
                 duration_ms: duration,
-                timestamp: new Date().toISOString()
+                timestamp: new Date().toISOString(),
+                endpoint: `${domain}.${method}`
             }
         });
     } finally {
@@ -214,13 +235,13 @@ app.use((err, req, res, next) => {
 });
 
 // --- DÉMARRAGE DU SERVEUR ---
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
     console.log('');
     console.log('╔════════════════════════════════════════════╗');
     console.log('║       🐦 Twitter Worker API Démarrée       ║');
     console.log('╠════════════════════════════════════════════╣');
-    console.log(`║  🌍 URL: http://localhost:${PORT}              ║`);
-    console.log(`║  🔐 Auth: Bearer ${API_SECRET.substring(0, 8)}...        ║`);
+    console.log(`║  🌍 URL: http://0.0.0.0:${PORT.toString().padStart(20)}║`);
+    console.log(`║  🔐 Auth: Bearer ${API_SECRET.substring(0, 8)}...${' '.repeat(15)}║`);
     console.log(`║  🚀 Env: ${NODE_ENV.padEnd(28)}║`);
     console.log('╚════════════════════════════════════════════╝');
     console.log('');
@@ -253,3 +274,5 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('💥 Rejection non gérée:', reason);
     process.exit(1);
 });
+
+export default app;
