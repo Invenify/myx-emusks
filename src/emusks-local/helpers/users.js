@@ -182,7 +182,7 @@ export async function follow(userId) {
 
 export async function unfollow(userId) {
   const res = await this.v1_1("friendships/destroy", {
-    body: JSON.stringify({ user_id: userId }),
+    body: { user_id: userId },  // ← Objet simple
   });
   const json = await res.json();
   return json ? parseUser(json) : res;
