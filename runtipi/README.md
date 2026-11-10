@@ -22,11 +22,15 @@ git tag v2.0.0 && git push origin v2.0.0   # déclenche le build
 
 ## 2. Sur le VPS : app personnalisée Runtipi
 
-1. **Runtipi → My Apps → Custom App** : créer une app `myx-emusks`
-   (sans port exposé).
-2. Coller le contenu de `runtipi/docker-compose.yml` de ce dossier dans le
-   champ compose (le fichier référence `ghcr.io/invenify/myx-emusks:2.0.1`).
-3. Définir les variables dans `app.env` de l'app :
+1. **Runtipi → My Apps → Custom App** : créer une app `myx-emusks`.
+2. Coller le contenu de `runtipi/docker-compose.yml` de ce dossier (format
+   Runtipi v3, `x-runtipi/schema_version: 2` ; le worker est déclaré
+   `is_main` sur le port interne 3000).
+3. **Ne pas activer « expose »** (ni domaine public ni LAN) : le worker reste
+   joignable uniquement depuis le réseau interne de l'app, c'est le tunnel qui
+   fait le 443.
+4. Définir les variables dans `app.env` de l'app
+   (`runtipi/apps/myx-emusks/app.env`, éditable aussi via l'interface) :
 
 ```bash
 # Générer un token long : openssl rand -hex 32
@@ -47,8 +51,8 @@ jamais dans Laravel, jamais dans Git.
 1. **Cloudflare Zero Trust → Networks → Tunnels** : créer un tunnel
    (Cloudflared), copier le token dans `TUNNEL_TOKEN`.
 2. Public hostname : `myx.nexio.ovh` (DNS du domaine `nexio.ovh` dans Cloudflare)
-   → service `http://myx-emusks:3000` (le réseau interne compose
-   `myx-couple` résout ce nom depuis le conteneur cloudflared).
+   → service `http://myx-emusks:3000` (les deux conteneurs partagent le réseau
+   interne de l'app : le nom `myx-emusks` résout depuis cloudflared).
 3. En marge : aucun port du VPS n'est publié ; `csf`/pare-feu VPS inchangé.
 
 Le tunnel se rétablit seul au redémarrage : les deux services sont `restart:
