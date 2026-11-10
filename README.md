@@ -97,3 +97,10 @@ Les tests ne touchent jamais le réseau : ils injectent un faux client emusks.
 Aucun fork. Si un correctif devient indispensable, l'écrire sous forme de patch
 `patch-package` isolé dans `patches/` et appliqué au build Docker (voir le
 commentaire dédié dans le `Dockerfile`).
+
+## Déploiement
+
+- CI : `.github/workflows/docker.yml` construit et publie
+  `ghcr.io/invenify/myx-emusks` (tests inclus) à chaque tag `vX.Y.Z`.
+- Runtipi + cloudflared : voir `runtipi/README.md` (Phase 2 du plan MyX,
+  zéro port entrant, secrets dans `app.env` Runtipi).

@@ -1,0 +1,37 @@
+# App Runtipi "couple" (Phase 2 du plan) : worker myx-emusks + cloudflared.
+# Zéro port entrant sur le VPS : aucun `ports:` publie. Le tunnel Cloudflare
+# (configuré via token dans le dashboard Zero Trust) route myx.nexio.ovh vers
+# http://myx-emusks:3000 sur le reseau interne de l'app.
+#
+# Variables ${{...}} : Runtipi les lit dans app.env de l'app (My Apps ->
+# Custom App -> Edit env), conformement au plan ("secrets dans le .env Runtipi").
+
+services:
+  myx-emusks:
+    image: ghcr.io/invenify/myx-emusks:2.0.0
+    container_name: myx-emusks
+    environment:
+      - NODE_ENV=production
+      - WORKER_TOKEN=${{WORKER_TOKEN}}
+      - WORKER_PROXIES=${{WORKER_PROXIES}}
+      - WORKER_SESSION_MAX=${{WORKER_SESSION_MAX}}
+      - WORKER_SESSION_IDLE_MINUTES=${{WORKER_SESSION_IDLE_MINUTES}}
+      - WORKER_SESSION_TTL_MINUTES=${{WORKER_SESSION_TTL_MINUTES}}
+    restart: unless-stopped
+    networks:
+      - myx
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: myx-emusks-tunnel
+    # Token genere dans Cloudflare Zero Trust (Networks -> Tunnels).
+    # L'ingress public hostname myx.nexio.ovh -> http://myx-emusks:3000
+    # se configure dans le dashboard, pas ici.
+    command: tunnel --no-autoupdate run --token ${{TUNNEL_TOKEN}}
+    restart: unless-stopped
+    networks:
+      - myx
+
+networks:
+  myx:
+    name: myx-couple
