@@ -10,7 +10,7 @@ const app = createApp();
 
 const server = app.listen(config.port, () => {
   console.log(
-    `[myx-emusks] ecoute sur :${config.port} (emusks 2.3.20, ${pool.stats().proxies} proxys, whitelist ON)`,
+    `[myx-emusks] ecoute sur :${config.port} (emusks 2.3.20, proxy=${pool.proxyMode()}, whitelist ON)`,
   );
 });
 

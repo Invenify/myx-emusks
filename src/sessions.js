@@ -168,10 +168,19 @@ export function proxyLabel(proxyUrl) {
   }
 }
 
+// Mode de proxy actif : "template" (recommande op.wtf), "list" ou "none".
+// Expose SANS secret : le compte de proxys listes ou la presence du gabarit.
+export function proxyMode() {
+  if (config.proxyTemplate) return "template";
+  if (config.proxies.length > 0) return "list";
+  return "none";
+}
+
 export function stats() {
   return {
     active: sessions.size,
     max: config.sessionMax,
+    proxy_mode: proxyMode(),
     proxies: config.proxies.length,
     sessions: [...sessions.values()].map((e) => ({
       key: e.key,

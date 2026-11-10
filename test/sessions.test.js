@@ -121,3 +121,8 @@ test("proxyLabel ne fuite jamais le mot de passe op.wtf", async () => {
   assert.ok(!lbl.includes("op-super-secret"));
   assert.equal(proxyLabel(null), null);
 });
+
+test("proxyMode reflète la configuration sans secret", async () => {
+  const { proxyMode } = await import("../src/sessions.js");
+  assert.equal(proxyMode(), "template"); // WORKER_PROXY_TEMPLATE defini dans ce fichier de test
+});
