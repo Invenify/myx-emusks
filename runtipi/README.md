@@ -25,7 +25,7 @@ git tag v2.0.0 && git push origin v2.0.0   # déclenche le build
 1. **Runtipi → My Apps → Custom App** : créer une app `myx-emusks`
    (sans port exposé).
 2. Coller le contenu de `runtipi/docker-compose.yml` de ce dossier dans le
-   champ compose (le fichier référence `ghcr.io/invenify/myx-emusks:2.0.0`).
+   champ compose (le fichier référence `ghcr.io/invenify/myx-emusks:2.0.1`).
 3. Définir les variables dans `app.env` de l'app :
 
 ```bash

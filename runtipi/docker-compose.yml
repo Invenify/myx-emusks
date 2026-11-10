@@ -8,7 +8,7 @@
 
 services:
   myx-emusks:
-    image: ghcr.io/invenify/myx-emusks:2.0.0
+    image: ghcr.io/invenify/myx-emusks:2.0.1
     container_name: myx-emusks
     environment:
       - NODE_ENV=production
