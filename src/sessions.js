@@ -1,0 +1,166 @@
+// Pool de sessions emusks reutilisables, une par auth_token X.
+// - Assignation de proxy STICKY : sha256(auth_token) % proxies.length, decide
+//   uniquement par le worker (env WORKER_PROXIES), jamais par la requete.
+// - Chaque session serialise ses appels (mutex simple) pour que la meta
+//   onResponse captee corresponde sans ambiguite a l'appel en cours.
+// - Les auth_token ne sortent jamais des logs : on n'affiche que key().
+
+import { createHash } from "node:crypto";
+import Emusks from "emusks";
+import config from "./config.js";
+
+const sessions = new Map(); // key -> entry
+const assignments = new Map(); // key -> index proxy, figee pour toujours
+
+// Proxy sticky et deterministe : chaque compte X garde pour toujours le meme
+// index de proxy (memorise meme apres expiration de session). Un nouveau
+// compte recupere le proxy le moins charge, si bien que N sessions avec N
+// proxys disponibles sortent par N IP distinctes.
+export function proxyFor(authToken) {
+  if (config.proxies.length === 0) return undefined;
+  const key = keyFor(authToken);
+  const assigned = assignments.get(key);
+  if (assigned != null) return config.proxies[assigned];
+  const counts = new Array(config.proxies.length).fill(0);
+  for (const index of assignments.values()) counts[index] += 1;
+  let best = 0;
+  for (let i = 1; i < counts.length; i += 1) {
+    if (counts[i] < counts[best]) best = i;
+  }
+  assignments.set(key, best);
+  return config.proxies[best];
+}
+
+// Injecteur de dependances pour les tests : un faux Emusks evite tout acces
+// reseau lors des tests du pool.
+export let sessionFactory = () => new Emusks();
+export function setSessionFactory(fn) {
+  sessionFactory = fn;
+}
+
+export function keyFor(authToken) {
+  return createHash("sha256").update(authToken).digest("hex").slice(0, 16);
+}
+
+function now() {
+  return Date.now();
+}
+
+function expired(entry) {
+  const age = now() - entry.createdAt;
+  const idle = now() - entry.lastUsed;
+  return age > config.sessionTtlMinutes * 60_000 || idle > config.sessionIdleMinutes * 60_000;
+}
+
+function evictIfFull() {
+  if (sessions.size < config.sessionMax) return;
+  let oldest = null;
+  for (const entry of sessions.values()) {
+    if (entry.creating) continue;
+    if (!oldest || entry.lastUsed < oldest.lastUsed) oldest = entry;
+  }
+  if (oldest) sessions.delete(oldest.key);
+}
+
+function sweep() {
+  for (const [key, entry] of sessions) {
+    if (entry.creating) continue;
+    if (expired(entry)) sessions.delete(key);
+  }
+}
+
+async function createSession(authToken) {
+  const key = keyFor(authToken);
+  const proxy = proxyFor(authToken);
+  const client = sessionFactory();
+  try {
+    await client.login({ auth_token: authToken, client: config.emusksClient, proxy });
+  } catch (err) {
+    err.status = err.status ?? 502;
+    err.message = `login session X echoue (${key}) : ${String(err.message).slice(0, 200)}`;
+    throw err;
+  }
+  return {
+    key,
+    proxy,
+    client,
+    createdAt: now(),
+    lastUsed: now(),
+    tail: Promise.resolve(), // mutex par session
+  };
+}
+
+export async function acquire(authToken) {
+  sweep();
+  const key = keyFor(authToken);
+  const existing = sessions.get(key);
+  if (existing && !expired(existing)) {
+    existing.lastUsed = now();
+    return existing;
+  }
+  sessions.delete(key);
+  evictIfFull();
+  const entry = { key, creating: true };
+  sessions.set(key, entry);
+  try {
+    const created = await createSession(authToken);
+    Object.assign(entry, created, { creating: false });
+    entry.tail = Promise.resolve();
+    return entry;
+  } catch (err) {
+    sessions.delete(key);
+    throw err;
+  }
+}
+
+// Execute fn en exclusion mutuelle sur la session et capture la derniere
+// meta onResponse declenchee par cet appel precis.
+export async function withSession(authToken, fn) {
+  const entry = await acquire(authToken);
+  const run = entry.tail.then(async () => {
+    let meta = null;
+    entry.client.onResponse = (info) => {
+      meta = { status: info?.status, headers: info?.headers ?? {} };
+    };
+    if (meta) err.meta = meta;
+    entry.lastUsed = now();
+    try {
+      const result = await fn(entry.client);
+      return { result, meta };
+    } catch (err) {
+      if (meta) err.meta = meta;
+      throw err;
+    } finally {
+      entry.client.onResponse = null;
+    }
+  });
+  entry.tail = run.catch(() => {});
+  return run;
+}
+
+export async function drop(authToken) {
+  const key = keyFor(authToken);
+  const entry = sessions.get(key);
+  sessions.delete(key);
+  return entry != null;
+}
+
+export function dropAll() {
+  sessions.clear();
+}
+
+export function stats() {
+  return {
+    active: sessions.size,
+    max: config.sessionMax,
+    proxies: config.proxies.length,
+    sessions: [...sessions.values()].map((e) => ({
+      key: e.key,
+      proxy: e.proxy ?? null,
+      age_minutes: Math.round((now() - e.createdAt) / 60_000),
+      idle_minutes: Math.round((now() - e.lastUsed) / 60_000),
+    })),
+  };
+}
+
+export { Emusks };

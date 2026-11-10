@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { lookup, isWrite, ALLOWED } from "../src/whitelist.js";
+
+test("les actions du plan sont whitelistees", () => {
+  // Radar
+  assert.equal(lookup("search", "tweets"), "read");
+  // Participation
+  assert.equal(lookup("tweets", "create"), "write");
+  assert.equal(lookup("tweets", "retweet"), "write");
+  assert.equal(lookup("users", "follow"), "write");
+  assert.equal(lookup("dms", "send"), "write");
+  assert.equal(lookup("xchat", "message"), "write");
+  // Profil
+  assert.equal(lookup("users", "updateProfile"), "write");
+  assert.equal(lookup("users", "updateProfileBanner"), "write");
+  // Sante / DMs lecture
+  assert.equal(lookup("account", "rateLimitStatus"), "read");
+  assert.equal(lookup("dms", "inbox"), "read");
+  assert.equal(isWrite("search", "tweets"), false);
+});
+
+test("les verbes dangereux ne sont PAS dans la whitelist", () => {
+  for (const [domain, method] of [
+    ["account", "deactivate"],
+    ["account", "logout"],
+    ["account", "changePassword"],
+    ["account", "disable2FA"],
+    ["account", "sessions"],
+    ["users", "block"],
+    ["emusks", "login"],
+  ]) {
+    assert.equal(lookup(domain, method), null, `${domain}.${method} ne doit pas etre autorise`);
+  }
+});
+
+test("n'importe quoi d'autre refuse", () => {
+  assert.equal(lookup("tweets", "vote"), null);
+  assert.equal(lookup("v1_1", "account/update_profile"), null);
+  assert.equal(lookup("constructor", "prototype"), null);
+  assert.ok(ALLOWED.size >= 40);
+});
