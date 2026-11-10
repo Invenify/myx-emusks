@@ -1,10 +1,11 @@
-# App Runtipi "couple" (Phase 2 du plan MyX) : worker myx-emusks + cloudflared.
-# Format Runtipi v3 (schema_version 2). Zéro port publié sur le VPS : pas de
-# `ports:`, le worker reste interne ; le tunnel Cloudflare (token Zero Trust)
-# route myx.nexio.ovh -> http://myx-emusks:3000 sur le reseau interne de l'app.
+# App Runtipi du worker myx-emusks (Phase 2 du plan MyX).
+# Format Runtipi v3 (schema_version 2). Le tunnel Cloudflare est géré
+# NATIVEMENT par Runtipi (app Cloudflare Tunnel) : pas de cloudflared ici.
+# Zéro port publié : pas de `ports:`, le worker reste sur le réseau interne ;
+# l'ingress du tunnel (dashboard Zero Trust ou app Runtipi) pointe sur
+# http://myx-emusks:3000.
 #
 # Variables ${{...}} : a definir dans l'app.env de l'app custom Runtipi.
-# Seuls les deux conteneurs de ce fichier partagent un reseau Docker prive.
 
 x-runtipi:
   schema_version: 2
@@ -23,13 +24,3 @@ services:
     x-runtipi:
       internal_port: 3000
       is_main: true
-    # NB : laisser l'app NON expose dans les parametres Runtipi (ni domaine
-    # public ni LAN). L'exterieur passe uniquement par le tunnel, en 443.
-
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    # Token genere dans Cloudflare Zero Trust (Networks -> Tunnels).
-    # L'ingress (public hostname myx.nexio.ovh -> http://myx-emusks:3000)
-    # se configure dans le dashboard Cloudflare, pas ici.
-    command: tunnel --no-autoupdate run --token ${{TUNNEL_TOKEN}}
-    restart: unless-stopped

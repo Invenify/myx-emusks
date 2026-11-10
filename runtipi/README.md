@@ -1,7 +1,9 @@
 # Déploiement Runtipi (Phase 2 du plan MyX)
 
-Objectif : worker + cloudflared sur le VPS Runtipi, **zéro port entrant**,
-joignable uniquement en HTTPS via `myx.nexio.ovh`, secrets dans `app.env` Runtipi.
+Objectif : worker sur le VPS Runtipi, **zéro port entrant**, joignable
+uniquement en HTTPS via `myx.nexio.ovh`, secrets dans `app.env` Runtipi.
+Le tunnel Cloudflare est géré **nativement par Runtipi** (app Cloudflare
+Tunnel) : ce déploiement ne contient que le worker.
 
 ## 1. Construction automatique de l'image (GitHub Actions)
 
@@ -9,16 +11,16 @@ Le workflow `.github/workflows/docker.yml` :
 
 - fait tourner `npm ci && npm test` à chaque build,
 - construit l'image multi-arch (amd64 + arm64) depuis le `Dockerfile` à la racine,
-- publie sur `ghcr.io/invenify/myx-emusks` : tag git `v2.0.0` → image `:2.0.0`
-  et `:2.0`, push sur `main` → image `:edge`.
-
-L'image est publique par défaut sur GHCR ; si le repo est privé, elle l'est
-aussi et il faut un "deploy token" côté Runtipi (voir plus bas).
+- publie sur `ghcr.io/invenify/myx-emusks` : tag git `vX.Y.Z` → image `:X.Y.Z`
+  et `:X.Y`, push sur `main` → image `:edge`.
 
 ```bash
 cd /home/hugo/Projets/myx-emusks
-git tag v2.0.0 && git push origin v2.0.0   # déclenche le build
+git tag v2.0.2 && git push origin main v2.0.2   # déclenche le build
 ```
+
+L'image référencée par le compose ci-dessous doit être mise à jour à chaque
+release (`ghcr.io/invenify/myx-emusks:X.Y.Z`).
 
 ## 2. Sur le VPS : app personnalisée Runtipi
 
@@ -27,7 +29,7 @@ git tag v2.0.0 && git push origin v2.0.0   # déclenche le build
    Runtipi v3, `x-runtipi/schema_version: 2` ; le worker est déclaré
    `is_main` sur le port interne 3000).
 3. **Ne pas activer « expose »** (ni domaine public ni LAN) : le worker reste
-   joignable uniquement depuis le réseau interne de l'app, c'est le tunnel qui
+   joignable uniquement depuis le réseau interne Runtipi, c'est le tunnel qui
    fait le 443.
 4. Définir les variables dans `app.env` de l'app
    (`runtipi/apps/myx-emusks/app.env`, éditable aussi via l'interface) :
@@ -40,23 +42,26 @@ WORKER_PROXIES=http://user:pass@proxy1.op.wtf:8080
 WORKER_SESSION_MAX=50
 WORKER_SESSION_IDLE_MINUTES=30
 WORKER_SESSION_TTL_MINUTES=180
-TUNNEL_TOKEN=<token du tunnel Cloudflare Zero Trust>
 ```
 
 Les proxys op.wtf (un par compte X, sticky) ne vivent **que** dans ce fichier,
 jamais dans Laravel, jamais dans Git.
 
-## 3. Tunnel Cloudflare (<code>myx.nexio.ovh</code>)
+## 3. Tunnel Cloudflare `myx.nexio.ovh` (natif Runtipi)
 
-1. **Cloudflare Zero Trust → Networks → Tunnels** : créer un tunnel
-   (Cloudflared), copier le token dans `TUNNEL_TOKEN`.
-2. Public hostname : `myx.nexio.ovh` (DNS du domaine `nexio.ovh` dans Cloudflare)
-   → service `http://myx-emusks:3000` (les deux conteneurs partagent le réseau
-   interne de l'app : le nom `myx-emusks` résout depuis cloudflared).
-3. En marge : aucun port du VPS n'est publié ; `csf`/pare-feu VPS inchangé.
+Le tunnel est géré par l'app **Cloudflare Tunnel** de Runtipi (déjà installée
+et configurée sur ton Runtipi) :
 
-Le tunnel se rétablit seul au redémarrage : les deux services sont `restart:
-unless-stopped` et cloudflared re-signe sa connexion.
+1. Dans l'ingress du tunnel (dashboard Zero Trust ou config de l'app Runtipi),
+   ajouter le public hostname `myx.nexio.ovh`
+   → service `http://myx-emusks:3000`.
+2. Le conteneur du worker étant sur le réseau interne Runtipi, le nom de
+   service `myx-emusks` doit résoudre depuis le conteneur cloudflared. Si ce
+   n'est pas le cas dans ton installation, relever le nom réseau réel avec
+   `docker ps --format '{{.Names}}' | grep myx` et l'utiliser dans le service
+   d'ingress.
+3. Aucun port du VPS n'est publié : pare-feu inchangé. Le tunnel se rétablit
+   seul au redémarrage (Redémarrage de l'app Cloudflare Tunnel).
 
 ## 4. Vérification des critères d'acceptation Phase 2
 
@@ -73,5 +78,5 @@ curl -s https://myx.nexio.ovh/v1/sessions -H 'Authorization: Bearer $WORKER_TOKE
 
 - Worker joignable en 443 avec Bearer : voir ci-dessus.
 - Aucun port VPS exposé : `docker ps` ne montre aucun `0.0.0.0:xxxx` pour
-  `myx-emusks`.
+  le worker.
 - Tunnel auto-rétabli au redémarrage : `sudo reboot` puis re-tester `/health`.
