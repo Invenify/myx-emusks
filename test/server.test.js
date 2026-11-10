@@ -125,3 +125,11 @@ test("route inconnue -> 404 en JSON", async () => {
   const res = await request(app, "/api/twitter/call", { method: "POST", token: "test-worker-token" });
   assert.equal(res.status, 404);
 });
+
+test("/health affiche la version reelle du worker", async () => {
+  const { createApp, workerVersion } = await import("../src/server.js");
+  const app = createApp({ workerToken: "test-worker-token" });
+  const health = await request(app, "/health");
+  assert.equal(health.json.version, workerVersion());
+  assert.match(health.json.version, /^\d+\.\d+\.\d+$/);
+});

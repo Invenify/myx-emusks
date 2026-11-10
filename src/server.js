@@ -2,10 +2,17 @@
 
 import express from "express";
 import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import config from "./config.js";
 import * as pool from "./sessions.js";
 import { lookup } from "./whitelist.js";
 import { buildSuccess, buildError, rateLimitHttpHeaders } from "./adapter.js";
+
+const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
+export function workerVersion() {
+  return pkg.version;
+}
 
 export function createApp({ workerToken = config.workerToken } = {}) {
   const app = express();
@@ -32,7 +39,7 @@ export function createApp({ workerToken = config.workerToken } = {}) {
     res.json({
       status: "ok",
       service: "myx-emusks",
-      version: "2.0.0",
+      version: workerVersion(),
       emusks: "2.3.20",
       uptime_seconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),

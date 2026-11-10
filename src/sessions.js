@@ -156,6 +156,18 @@ export function dropAll() {
   sessions.clear();
 }
 
+// Etiquette sure pour l'URL d'un proxy : on expose la session sticky
+// (username) et la passerelle, JAMAIS le mot de passe op.wtf.
+export function proxyLabel(proxyUrl) {
+  if (proxyUrl == null) return null;
+  try {
+    const u = new URL(proxyUrl);
+    return `${u.username || "(anon)"}@${u.host}`;
+  } catch {
+    return "(invalide)";
+  }
+}
+
 export function stats() {
   return {
     active: sessions.size,
@@ -163,7 +175,7 @@ export function stats() {
     proxies: config.proxies.length,
     sessions: [...sessions.values()].map((e) => ({
       key: e.key,
-      proxy: e.proxy ?? null,
+      proxy: proxyLabel(e.proxy),
       age_minutes: Math.round((now() - e.createdAt) / 60_000),
       idle_minutes: Math.round((now() - e.lastUsed) / 60_000),
     })),
