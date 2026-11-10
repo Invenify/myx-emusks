@@ -19,6 +19,13 @@ COPY src/ ./src/
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
+# Le binaire Go de cycletls verifie les certificats TLS contre le pool de CA
+# SYSTEME. L'image slim n'embarque PAS ca-certificates : toute requete https
+# echoue en x509 "unknown authority" (remonte par cycletls en statut 495).
+# Ce paquet est indispensable au worker.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/src ./src
