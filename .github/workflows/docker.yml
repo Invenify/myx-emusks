@@ -1,12 +1,15 @@
 name: Docker
 
 # Construit et publie l'image du worker sur GHCR a chaque tag vX.Y.Z,
-# et a chaque push sur main avec le tag "edge". Runtipi ne construit pas
+# et a chaque push sur main avec le tag "edge". Les PR ne font qu'une
+# verification (tests + build, sans publication). Runtipi ne construit pas
 # les images : il reference ghcr.io/invenify/myx-emusks directement.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,7 +20,29 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
+  verify:
+    # Sur une PR : build de verification + tests, sans publier d'image.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node + tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - name: Build (sans push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64
+          cache-from: type=gha
+
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
