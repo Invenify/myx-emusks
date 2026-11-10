@@ -22,9 +22,17 @@ const config = {
   sessionIdleMinutes: Number(process.env.WORKER_SESSION_IDLE_MINUTES || 30),
   sessionTtlMinutes: Number(process.env.WORKER_SESSION_TTL_MINUTES || 180),
 
-  // Proxys residientiels sticky : une URL par ligne ou separees par des virgules.
-  // Assignation deterministe (hash du auth_token) -> un compte X sort toujours
-  // par la meme IP.
+  // Proxys residientiels sticky, au choix :
+  //
+  // 1) WORKER_PROXY_TEMPLATE (recommande, format op.wtf) : gabarit avec le
+  //    marqueur {account}, remplace par le label du compte X (champ
+  //    optionnel "account" de /v1/call) ou par une cle derivee du token.
+  //    Ex. : http://res-fr-sid-{account}:op-xxxxxx@proxy.op.wtf:58996
+  //    Le template a priorite sur la liste.
+  //
+  // 2) WORKER_PROXIES : liste d'URL completes (une par ligne/virgule),
+  //    assignation par « moins charge », figee par compte.
+  proxyTemplate: process.env.WORKER_PROXY_TEMPLATE || null,
   proxies: (process.env.WORKER_PROXIES || "")
     .split(/[\n,]+/)
     .map((s) => s.trim())

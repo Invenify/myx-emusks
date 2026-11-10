@@ -38,14 +38,20 @@ release (`ghcr.io/invenify/myx-emusks:X.Y.Z`).
 # Générer un token long : openssl rand -hex 32
 # Laravel (MyX) recevra exactement la même valeur dans son .env.
 WORKER_TOKEN=<token long aléatoire>
-WORKER_PROXIES=http://user:pass@proxy1.op.wtf:8080
+
+# Sticky sessions op.wtf : {account} est remplacé par le label du compte X
+# envoyé par Laravel (champ "account" de /v1/call), sinon par une clé dérivée
+# du token. Les identifiants op.wtf restent uniquement dans ce fichier.
+WORKER_PROXY_TEMPLATE=http://res-fr-sid-{account}:op-xxxxxx@proxy.op.wtf:58996
+
 WORKER_SESSION_MAX=50
 WORKER_SESSION_IDLE_MINUTES=30
 WORKER_SESSION_TTL_MINUTES=180
 ```
 
-Les proxys op.wtf (un par compte X, sticky) ne vivent **que** dans ce fichier,
-jamais dans Laravel, jamais dans Git.
+Les identifiants op.wtf (user:pass de la passerelle sticky) ne vivent **que**
+dans ce fichier, jamais dans Laravel (qui n'envoie qu'un label de compte non
+sensible), jamais dans Git.
 
 ## 3. Tunnel Cloudflare `myx.nexio.ovh` (natif Runtipi)
 

@@ -12,11 +12,18 @@ import config from "./config.js";
 const sessions = new Map(); // key -> entry
 const assignments = new Map(); // key -> index proxy, figee pour toujours
 
-// Proxy sticky et deterministe : chaque compte X garde pour toujours le meme
-// index de proxy (memorise meme apres expiration de session). Un nouveau
-// compte recupere le proxy le moins charge, si bien que N sessions avec N
-// proxys disponibles sortent par N IP distinctes.
-export function proxyFor(authToken) {
+// Proxy sticky et deterministe : chaque compte X garde pour toujours la meme
+// adresse. Deux modes (voir config.js) :
+// - WORKER_PROXY_TEMPLATE : l'URL est construite avec {account} = label du
+//   compte fourni par Laravel (champ non sensible "account") ou cle derivee
+//   du token. Format op.wtf : une sticky session par username.
+// - WORKER_PROXIES : liste fixe, assignation par « moins charge », memorisee
+//   meme apres expiration de session.
+export function proxyFor(authToken, account) {
+  if (config.proxyTemplate) {
+    const label = account || `myx-${keyFor(authToken).slice(0, 8)}`;
+    return config.proxyTemplate.replaceAll("{account}", label);
+  }
   if (config.proxies.length === 0) return undefined;
   const key = keyFor(authToken);
   const assigned = assignments.get(key);
@@ -69,9 +76,9 @@ function sweep() {
   }
 }
 
-async function createSession(authToken) {
+async function createSession(authToken, account) {
   const key = keyFor(authToken);
-  const proxy = proxyFor(authToken);
+  const proxy = proxyFor(authToken, account);
   const client = sessionFactory();
   try {
     await client.login({ auth_token: authToken, client: config.emusksClient, proxy });
@@ -90,7 +97,7 @@ async function createSession(authToken) {
   };
 }
 
-export async function acquire(authToken) {
+export async function acquire(authToken, account) {
   sweep();
   const key = keyFor(authToken);
   const existing = sessions.get(key);
@@ -103,7 +110,7 @@ export async function acquire(authToken) {
   const entry = { key, creating: true };
   sessions.set(key, entry);
   try {
-    const created = await createSession(authToken);
+    const created = await createSession(authToken, account);
     Object.assign(entry, created, { creating: false });
     entry.tail = Promise.resolve();
     return entry;
@@ -115,8 +122,8 @@ export async function acquire(authToken) {
 
 // Execute fn en exclusion mutuelle sur la session et capture la derniere
 // meta onResponse declenchee par cet appel precis.
-export async function withSession(authToken, fn) {
-  const entry = await acquire(authToken);
+export async function withSession(authToken, fn, account) {
+  const entry = await acquire(authToken, account);
   const run = entry.tail.then(async () => {
     let meta = null;
     entry.client.onResponse = (info) => {

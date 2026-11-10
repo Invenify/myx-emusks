@@ -48,7 +48,7 @@ test("action non whitelistee -> 403 (critere d'acceptation)", async () => {
   assert.equal(res.json.success, false);
 });
 
-test("champ proxy interdit -> 400", async () => {
+test("champ proxy interdit -> 400, champ account accepte (valide)", async () => {
   const app = createApp({ workerToken: "test-worker-token" });
   const res = await request(app, "/v1/call", {
     method: "POST",
@@ -61,6 +61,34 @@ test("champ proxy interdit -> 400", async () => {
     },
   });
   assert.equal(res.status, 400);
+
+  // account est un label non sensible : valide, il n'invalide pas l'appel
+  // (la validation 403 whitelist arrive avant le login).
+  const withAccount = await request(app, "/v1/call", {
+    method: "POST",
+    token: "test-worker-token",
+    body: {
+      auth_token: "a".repeat(40),
+      domain: "account",
+      method: "deactivate",
+      account: "MonTwitter-2",
+    },
+  });
+  assert.equal(withAccount.status, 403);
+  assert.equal(withAccount.json.success, false);
+
+  // label mal forme -> 400
+  const badAccount = await request(app, "/v1/call", {
+    method: "POST",
+    token: "test-worker-token",
+    body: {
+      auth_token: "a".repeat(40),
+      domain: "account",
+      method: "deactivate",
+      account: "mauvais label!",
+    },
+  });
+  assert.equal(badAccount.status, 400);
 });
 
 test("parametres manquants -> 400", async () => {

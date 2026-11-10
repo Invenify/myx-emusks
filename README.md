@@ -6,8 +6,9 @@ Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé
 - **emusks `2.3.20` exact** (`package-lock.json` vérifie via sha512 :
   `sha512-2ZWGvBR2FpRm2+JErIqLTQV8i1FVGPR/NdA6A9RdrLA9nZoPHUm/cydqzz+oUZdKc/rn5KXFO8WLHRVvXjgOwg==`).
 - **Pool de sessions** réutilisables par `auth_token` (LRU + TTL/idle).
-- **Proxy sticky** par compte X : assignation déterministe par hash du token,
-  fournie uniquement par `WORKER_PROXIES` (env worker), jamais via l'API.
+- **Proxy sticky** par compte X : `WORKER_PROXY_TEMPLATE` (format op.wtf,
+  `{account}` = label de compte) ou liste `WORKER_PROXIES` — fourni
+  uniquement par l'env du worker, jamais via l'API (champ `proxy` → 400).
 - **Whitelist read/write** stricte : toute action absente → HTTP 403.
 - **Bearer `WORKER_TOKEN`** obligatoire sur `/v1/*`.
 - **Adaptateur de réponse** : normalisation de tous les retours emusks en
@@ -30,11 +31,21 @@ Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé
 ```json
 {
   "auth_token": "<token X du compte>",
+  "account": "montwitter",
   "domain": "search",
   "method": "tweets",
   "args": [{ "q": "concours lang:fr", "limit": 20 }]
 }
 ```
+
+Champs :
+
+- `auth_token` (requis) — token de session X du compte.
+- `account` (optionnel) — **label court non sensible** `[a-zA-Z0-9-]` identifiant
+  le compte ; sert uniquement à nommer la sticky session op.wtf
+  (`WORKER_PROXY_TEMPLATE`, `{account}` remplacé par ce label ; sans label, une
+  clé est dérivée du token). Aucune URL de proxy ne transite jamais ici :
+  un champ `proxy` est rejeté en 400.
 
 Réponse (succès et erreur, même forme) :
 

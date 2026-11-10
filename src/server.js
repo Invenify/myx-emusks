@@ -40,10 +40,12 @@ export function createApp({ workerToken = config.workerToken } = {}) {
   });
 
   app.post("/v1/call", requireBearer, async (req, res) => {
-    const { auth_token, domain, method, args } = req.body || {};
+    const { auth_token, domain, method, args, account } = req.body || {};
 
-    // Contrat : le proxy est decide UNIQUEMENT par le worker (env). Un champ
-    // proxy venant de Laravel viole le plan -> 400, sans interpretation.
+    // Contrat : le proxy (URL, identifiants op.wtf) reste decide UNIQUEMENT
+    // par le worker (env). Un champ proxy venant de Laravel viole le plan
+    // -> 400, sans interpretation. Le champ "account", lui, est un simple
+    // label non sensible sert a nommer la sticky session op.wtf.
     if (req.body && req.body.proxy != null) {
       return res.status(400).json({
         error: "parametre 'proxy' interdit : les proxys sont geres cote worker",
@@ -51,6 +53,14 @@ export function createApp({ workerToken = config.workerToken } = {}) {
     }
     if (!auth_token || typeof auth_token !== "string") {
       return res.status(400).json({ error: "auth_token (string) requis" });
+    }
+    if (
+      account != null &&
+      (typeof account !== "string" || !/^[a-zA-Z0-9-]{1,40}$/.test(account))
+    ) {
+      return res.status(400).json({
+        error: "account doit etre un label court [a-zA-Z0-9-] (optionnel)",
+      });
     }
     if (!domain || !method || typeof domain !== "string" || typeof method !== "string") {
       return res.status(400).json({ error: "domain et method (string) requis" });
@@ -70,14 +80,18 @@ export function createApp({ workerToken = config.workerToken } = {}) {
     }
 
     try {
-      const { result, meta } = await pool.withSession(auth_token, (client) => {
-        if (!client[domain] || typeof client[domain][method] !== "function") {
-          const err = new Error(`methode emusks inexistante : ${domain}.${method}`);
-          err.status = 501;
-          throw err;
-        }
-        return client[domain][method](...(args ?? []));
-      });
+      const { result, meta } = await pool.withSession(
+        auth_token,
+        (client) => {
+          if (!client[domain] || typeof client[domain][method] !== "function") {
+            const err = new Error(`methode emusks inexistante : ${domain}.${method}`);
+            err.status = 501;
+            throw err;
+          }
+          return client[domain][method](...(args ?? []));
+        },
+        typeof account === "string" ? account.toLowerCase() : undefined,
+      );
       const payload = await buildSuccess({ endpoint: `${domain}.${method}`, result, meta });
       return res.status(200).set(rateLimitHttpHeaders(payload)).json(payload);
     } catch (err) {
