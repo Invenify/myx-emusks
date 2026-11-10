@@ -27,6 +27,12 @@ services:
       # "cycletls worker timeout" au premier login d'une session).
       - CYCLETLS_FAST_TIMEOUT=${CYCLETLS_FAST_TIMEOUT:-30000}
     restart: unless-stopped
+    # Resolution DNS epinglee : le resolver du VPS via le DNS embarque Docker
+    # est intermittent sous charge (echecs de lookup proxy.op.wtf => requetes
+    # emusks pendues). 1.1.1.1/8.8.8.8 court-circuitent le probleme.
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     x-runtipi:
       internal_port: 3000
       is_main: true
