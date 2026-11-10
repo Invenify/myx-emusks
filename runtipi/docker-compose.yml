@@ -12,7 +12,7 @@ x-runtipi:
 
 services:
   myx-emusks:
-    image: ghcr.io/invenify/myx-emusks:2.0.1
+    image: ghcr.io/invenify/myx-emusks:2.0.2
     environment:
       - NODE_ENV=production
       - WORKER_TOKEN=${{WORKER_TOKEN}}
