@@ -24,15 +24,16 @@ release (`ghcr.io/invenify/myx-emusks:X.Y.Z`).
 
 ## 2. Sur le VPS : app personnalisée Runtipi
 
-1. **Runtipi → My Apps → Custom App** : créer une app `myx-emusks`.
-2. Coller le contenu de `runtipi/docker-compose.yml` de ce dossier (format
-   Runtipi v3, `x-runtipi/schema_version: 2` ; le worker est déclaré
-   `is_main` sur le port interne 3000).
+1. **Runtipi → My Apps → Custom App** : créer une app `myx`.
+2. Coller le contenu de `runtipi/docker-compose.yml` de ce dossier. App
+   **custom** ⇒ syntaxe docker compose standard `${VAR}` (les `${{VAR}}` à
+   double accolades sont réservées aux apps du store et font échouer le
+   `up`). Le worker est déclaré `is_main` sur le port interne 3000.
 3. **Ne pas activer « expose »** (ni domaine public ni LAN) : le worker reste
    joignable uniquement depuis le réseau interne Runtipi, c'est le tunnel qui
    fait le 443.
-4. Définir les variables dans `app.env` de l'app
-   (`runtipi/apps/myx-emusks/app.env`, éditable aussi via l'interface) :
+4. Définir les variables dans l'`app.env` de l'app (voir les chemins dans les
+   logs Runtipi, par ex. `/app-data/_user/myx/app.env`) :
 
 ```bash
 # Générer un token long : openssl rand -hex 32
@@ -60,13 +61,9 @@ et configurée sur ton Runtipi) :
 
 1. Dans l'ingress du tunnel (dashboard Zero Trust ou config de l'app Runtipi),
    ajouter le public hostname `myx.nexio.ovh`
-   → service `http://myx-emusks:3000`.
-2. Le conteneur du worker étant sur le réseau interne Runtipi, le nom de
-   service `myx-emusks` doit résoudre depuis le conteneur cloudflared. Si ce
-   n'est pas le cas dans ton installation, relever le nom réseau réel avec
-   `docker ps --format '{{.Names}}' | grep myx` et l'utiliser dans le service
-   d'ingress.
-3. Aucun port du VPS n'est publié : pare-feu inchangé. Le tunnel se rétablit
+   → service `http://myx-emusks:3000` (nom du service dans le compose ; en cas
+   de doute sur le nom réseau réel : `docker ps --format '{{.Names}}'`).
+2. Aucun port du VPS n'est publié : pare-feu inchangé. Le tunnel se rétablit
    seul au redémarrage (Redémarrage de l'app Cloudflare Tunnel).
 
 ## 4. Vérification des critères d'acceptation Phase 2

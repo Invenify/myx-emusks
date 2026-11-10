@@ -1,11 +1,12 @@
 # App Runtipi du worker myx-emusks (Phase 2 du plan MyX).
-# Format Runtipi v3 (schema_version 2). Le tunnel Cloudflare est géré
-# NATIVEMENT par Runtipi (app Cloudflare Tunnel) : pas de cloudflared ici.
-# Zéro port publié : pas de `ports:`, le worker reste sur le réseau interne ;
-# l'ingress du tunnel (dashboard Zero Trust ou app Runtipi) pointe sur
-# http://myx-emusks:3000.
+# Format Runtipi v3 (schema_version 2), app CUSTOM : les variables utilisent
+# la syntaxe docker compose standard ${VAR}, lue depuis l'app.env de l'app
+# (Runtipi execute : docker compose --env-file <app>/app.env ...).
+# Le tunnel Cloudflare est gere NATIVEMENT par Runtipi : pas de cloudflared ici.
+# Zéro port publié : le worker reste sur le réseau interne de l'app.
 #
-# Variables ${{...}} : a definir dans l'app.env de l'app custom Runtipi.
+# ${VAR:-defaut} = valeur de app.env, sinon defaut.
+# ${WORKER_TOKEN:?...} = echec immediat et explicite si le secret manque.
 
 x-runtipi:
   schema_version: 2
@@ -15,12 +16,15 @@ services:
     image: ghcr.io/invenify/myx-emusks:2.0.2
     environment:
       - NODE_ENV=production
-      - WORKER_TOKEN=${{WORKER_TOKEN}}
-      - WORKER_PROXY_TEMPLATE=${{WORKER_PROXY_TEMPLATE}}
-      - WORKER_SESSION_MAX=${{WORKER_SESSION_MAX}}
-      - WORKER_SESSION_IDLE_MINUTES=${{WORKER_SESSION_IDLE_MINUTES}}
-      - WORKER_SESSION_TTL_MINUTES=${{WORKER_SESSION_TTL_MINUTES}}
+      - WORKER_TOKEN=${WORKER_TOKEN:?WORKER_TOKEN manquant dans l'app.env de l'app}
+      - WORKER_PROXY_TEMPLATE=${WORKER_PROXY_TEMPLATE:-}
+      - WORKER_PROXIES=${WORKER_PROXIES:-}
+      - WORKER_SESSION_MAX=${WORKER_SESSION_MAX:-50}
+      - WORKER_SESSION_IDLE_MINUTES=${WORKER_SESSION_IDLE_MINUTES:-30}
+      - WORKER_SESSION_TTL_MINUTES=${WORKER_SESSION_TTL_MINUTES:-180}
     restart: unless-stopped
     x-runtipi:
       internal_port: 3000
       is_main: true
+    # NB : laisser l'app NON expose dans les parametres Runtipi (ni domaine
+    # public ni LAN). L'exterieur passe uniquement par le tunnel, en 443.
