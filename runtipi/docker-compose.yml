@@ -22,6 +22,10 @@ services:
       - WORKER_SESSION_MAX=${WORKER_SESSION_MAX:-50}
       - WORKER_SESSION_IDLE_MINUTES=${WORKER_SESSION_IDLE_MINUTES:-30}
       - WORKER_SESSION_TTL_MINUTES=${WORKER_SESSION_TTL_MINUTES:-180}
+      # Login X via proxy residientiel : le bootstrap GET x.com depasse parfois
+      # les 8s du fast-path emusks -> budget elargi a 30s (evite les faux
+      # "cycletls worker timeout" au premier login d'une session).
+      - CYCLETLS_FAST_TIMEOUT=${CYCLETLS_FAST_TIMEOUT:-30000}
     restart: unless-stopped
     x-runtipi:
       internal_port: 3000
