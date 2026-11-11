@@ -26,6 +26,11 @@ export const ALLOWED = new Map([
   ["users.about", "read"],
   ["users.tweets", "read"],
   ["timelines.home", "read"],
+  // Lists X : la List des comptes qui retweetent les jeux concours,
+  // scannee par le radar (plan §6 module 2). Lecture seule — la
+  // reponse est l'enveloppe graphql brute, la normalization se fait
+  // cote MyX (TwitterAutomationService::listTweetsFromResponse).
+  ["lists.timeline", "read"],
   ["trends.available", "read"],
   ["trends.explore", "read"],
   ["notifications.timeline", "read"],

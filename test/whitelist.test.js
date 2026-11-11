@@ -5,6 +5,9 @@ import { lookup, isWrite, ALLOWED } from "../src/whitelist.js";
 test("les actions du plan sont whitelistees", () => {
   // Radar
   assert.equal(lookup("search", "tweets"), "read");
+  // Liste X des retweeters de concours (radar, module 2)
+  assert.equal(lookup("lists", "timeline"), "read");
+  assert.equal(isWrite("lists", "timeline"), false);
   // Participation
   assert.equal(lookup("tweets", "create"), "write");
   assert.equal(lookup("tweets", "retweet"), "write");
