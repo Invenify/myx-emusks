@@ -47,7 +47,7 @@ export function createApp({ workerToken = config.workerToken } = {}) {
   });
 
   app.post("/v1/call", requireBearer, async (req, res) => {
-    const { auth_token, domain, method, args, account } = req.body || {};
+    const { auth_token, domain, method, args, account, client } = req.body || {};
 
     // Contrat : le proxy (URL, identifiants op.wtf) reste decide UNIQUEMENT
     // par le worker (env). Un champ proxy venant de Laravel viole le plan
@@ -67,6 +67,11 @@ export function createApp({ workerToken = config.workerToken } = {}) {
     ) {
       return res.status(400).json({
         error: "account doit etre un label court [a-zA-Z0-9-] (optionnel)",
+      });
+    }
+    if (client != null && (typeof client !== "string" || !config.allowedClients.includes(client))) {
+      return res.status(400).json({
+        error: `client invalide (autorisés : ${config.allowedClients.join(", ")})`,
       });
     }
     if (!domain || !method || typeof domain !== "string" || typeof method !== "string") {
@@ -98,6 +103,7 @@ export function createApp({ workerToken = config.workerToken } = {}) {
           return client[domain][method](...(args ?? []));
         },
         typeof account === "string" ? account.toLowerCase() : undefined,
+        typeof client === "string" ? client : undefined,
       );
       const payload = await buildSuccess({ endpoint: `${domain}.${method}`, result, meta });
       return res.status(200).set(rateLimitHttpHeaders(payload)).json(payload);

@@ -45,8 +45,10 @@ export function setSessionFactory(fn) {
   sessionFactory = fn;
 }
 
-export function keyFor(authToken) {
-  return createHash("sha256").update(authToken).digest("hex").slice(0, 16);
+export function keyFor(authToken, client = config.emusksClient) {
+  // Le client fait partie de la cle : deux identites differentes pour
+  // le meme auth_token ne doivent jamais partager une session.
+  return createHash("sha256").update(`${authToken}\u0000${client}`).digest("hex").slice(0, 16);
 }
 
 function now() {
@@ -76,12 +78,13 @@ function sweep() {
   }
 }
 
-async function createSession(authToken, account) {
-  const key = keyFor(authToken);
+async function createSession(authToken, account, clientName) {
+  const identity = clientName || config.emusksClient;
+  const key = keyFor(authToken, identity);
   const proxy = proxyFor(authToken, account);
   const client = sessionFactory();
   try {
-    await client.login({ auth_token: authToken, client: config.emusksClient, proxy });
+    await client.login({ auth_token: authToken, client: identity, proxy });
   } catch (err) {
     err.status = err.status ?? 502;
     err.message = `login session X echoue (${key}) : ${String(err.message).slice(0, 200)}`;
@@ -90,6 +93,7 @@ async function createSession(authToken, account) {
   return {
     key,
     proxy,
+    clientName: identity,
     client,
     createdAt: now(),
     lastUsed: now(),
@@ -97,9 +101,9 @@ async function createSession(authToken, account) {
   };
 }
 
-export async function acquire(authToken, account) {
+export async function acquire(authToken, account, clientName) {
   sweep();
-  const key = keyFor(authToken);
+  const key = keyFor(authToken, clientName);
   const existing = sessions.get(key);
   if (existing && !expired(existing)) {
     existing.lastUsed = now();
@@ -110,7 +114,7 @@ export async function acquire(authToken, account) {
   const entry = { key, creating: true };
   sessions.set(key, entry);
   try {
-    const created = await createSession(authToken, account);
+    const created = await createSession(authToken, account, clientName);
     Object.assign(entry, created, { creating: false });
     entry.tail = Promise.resolve();
     return entry;
@@ -122,8 +126,8 @@ export async function acquire(authToken, account) {
 
 // Execute fn en exclusion mutuelle sur la session et capture la derniere
 // meta onResponse declenchee par cet appel precis.
-export async function withSession(authToken, fn, account) {
-  const entry = await acquire(authToken, account);
+export async function withSession(authToken, fn, account, clientName) {
+  const entry = await acquire(authToken, account, clientName);
   const run = entry.tail.then(async () => {
     let meta = null;
     entry.client.onResponse = (info) => {
@@ -145,8 +149,8 @@ export async function withSession(authToken, fn, account) {
   return run;
 }
 
-export async function drop(authToken) {
-  const key = keyFor(authToken);
+export async function drop(authToken, clientName) {
+  const key = keyFor(authToken, clientName);
   const entry = sessions.get(key);
   sessions.delete(key);
   return entry != null;

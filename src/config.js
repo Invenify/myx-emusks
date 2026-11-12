@@ -40,6 +40,15 @@ const config = {
 
   // Identite client emusks (web par defaut).
   emusksClient: process.env.WORKER_EMUSKS_CLIENT || "web",
+
+  // Clients autorises pour le champ optionnel "client" de /v1/call.
+  // Permet de donner une identite mobile a certains comptes sans
+  // changer le defaut global. "android"/"iphone" sont des identites
+  // d'APP : a n'utiliser que si le compte est vraiment mobile.
+  allowedClients: (process.env.WORKER_ALLOWED_CLIENTS || "web,android,iphone,ipad,mac,tweetdeck")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
 };
 
 export function assertConfig() {
