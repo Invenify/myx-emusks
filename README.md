@@ -5,7 +5,8 @@ Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé
 
 - **emusks `2.3.20` exact** (`package-lock.json` vérifie via sha512 :
   `sha512-2ZWGvBR2FpRm2+JErIqLTQV8i1FVGPR/NdA6A9RdrLA9nZoPHUm/cydqzz+oUZdKc/rn5KXFO8WLHRVvXjgOwg==`).
-- **Pool de sessions** réutilisables par `auth_token` (LRU + TTL/idle).
+- **Pool de sessions** réutilisables par `auth_token` (LRU + TTL/idle). Depuis **v2.0.8**, la clé inclut aussi l'identité client (voir `client`).
+- **Identité client optionnelle par appel** (v2.0.8) : `client` sur `/v1/call` (`web`, `android`, `iphone`, `ipad`, `mac`, `tweetdeck`), sinon `WORKER_EMUSKS_CLIENT` (web).
 - **Proxy sticky** par compte X : `WORKER_PROXY_TEMPLATE` (format op.wtf,
   `{account}` = label de compte) ou liste `WORKER_PROXIES` — fourni
   uniquement par l'env du worker, jamais via l'API (champ `proxy` → 400).
@@ -32,6 +33,7 @@ Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé
 {
   "auth_token": "<token X du compte>",
   "account": "montwitter",
+  "client": "web",
   "domain": "search",
   "method": "tweets",
   "args": [{ "q": "concours lang:fr", "limit": 20 }]
@@ -46,6 +48,11 @@ Champs :
   (`WORKER_PROXY_TEMPLATE`, `{account}` remplacé par ce label ; sans label, une
   clé est dérivée du token). Aucune URL de proxy ne transite jamais ici :
   un champ `proxy` est rejeté en 400.
+- `client` (optionnel) — identité emusks à utiliser pour cette session :
+  `web` (défaut), `android`, `iphone`, `ipad`, `mac`, `tweetdeck`. La valeur est
+  validée contre `WORKER_ALLOWED_CLIENTS` (400 sinon). Changer de client crée
+  une **nouvelle session** (la clé de pool inclut le client) ; le compte doit
+  rester cohérent (ne pas mélanger une identité mobile et un profil desktop).
 
 Réponse (succès et erreur, même forme) :
 
@@ -92,6 +99,7 @@ Voir `.env.example`. Variables clés :
 - `WORKER_PROXIES` — proxys sticky op.wtf, un par ligne/virgule.
 - `WORKER_SESSION_MAX`, `WORKER_SESSION_IDLE_MINUTES`, `WORKER_SESSION_TTL_MINUTES`.
 - `WORKER_EMUSKS_CLIENT` — `web` par défaut.
+- `WORKER_ALLOWED_CLIENTS` — liste des clients autorisés par le champ `client` (défaut `web,android,iphone,ipad,mac,tweetdeck`).
 
 ## Développement et tests
 
