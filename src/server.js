@@ -8,6 +8,7 @@ import config from "./config.js";
 import * as pool from "./sessions.js";
 import { lookup } from "./whitelist.js";
 import { buildSuccess, buildError, rateLimitHttpHeaders } from "./adapter.js";
+import { decodeMediaArgs } from "./media-args.js";
 
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
 export function workerVersion() {
@@ -17,7 +18,7 @@ export function workerVersion() {
 export function createApp({ workerToken = config.workerToken } = {}) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "20mb" }));
 
   function tokenMatches(provided) {
     if (!workerToken || !provided) return false;
@@ -92,6 +93,8 @@ export function createApp({ workerToken = config.workerToken } = {}) {
     }
 
     try {
+      const callArgs = decodeMediaArgs(domain, method, args);
+
       const { result, meta } = await pool.withSession(
         auth_token,
         (client) => {
@@ -100,7 +103,7 @@ export function createApp({ workerToken = config.workerToken } = {}) {
             err.status = 501;
             throw err;
           }
-          return client[domain][method](...(args ?? []));
+          return client[domain][method](...callArgs);
         },
         typeof account === "string" ? account.toLowerCase() : undefined,
         typeof client === "string" ? client : undefined,

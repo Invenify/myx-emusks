@@ -1,6 +1,6 @@
 {
   "name": "myx-emusks",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "Worker MyX : pool de sessions X (emusks) derriere un access point whitelist et tokenise",
   "type": "module",
   "engines": {

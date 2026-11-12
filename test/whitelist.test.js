@@ -5,6 +5,9 @@ import { lookup, isWrite, ALLOWED } from "../src/whitelist.js";
 test("les actions du plan sont whitelistees", () => {
   // Radar
   assert.equal(lookup("search", "tweets"), "read");
+  assert.equal(lookup("timelines", "homeLatest"), "read");
+  // Upload média base64 depuis l'app X intégrée
+  assert.equal(lookup("media", "create"), "write");
   // Liste X des retweeters de concours (radar, module 2)
   assert.equal(lookup("lists", "timeline"), "read");
   assert.equal(isWrite("lists", "timeline"), false);
