@@ -13,7 +13,7 @@ x-runtipi:
 
 services:
   myx-emusks:
-    image: ghcr.io/invenify/myx-emusks:2.0.6
+    image: ghcr.io/invenify/myx-emusks:2.0.7
     environment:
       - NODE_ENV=production
       - WORKER_TOKEN=${WORKER_TOKEN:?WORKER_TOKEN manquant dans l'app.env de l'app}

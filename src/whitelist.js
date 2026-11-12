@@ -74,6 +74,8 @@ export const ALLOWED = new Map([
   ["users.updateProfileImage", "write"],
   ["users.updateProfileBanner", "write"],
   ["users.removeProfileBanner", "write"],
+  // Parametres du compte (bascule de langue vers le francais depuis MyX).
+  ["account.updateSettings", "write"],
   ["media.create", "write"],
   ["media.createMetadata", "write"],
 ]);

@@ -17,6 +17,10 @@ test("les actions du plan sont whitelistees", () => {
   // Profil
   assert.equal(lookup("users", "updateProfile"), "write");
   assert.equal(lookup("users", "updateProfileBanner"), "write");
+  // Langue du compte
+  assert.equal(lookup("account", "updateSettings"), "write");
+  assert.equal(isWrite("account", "updateSettings"), true);
+  assert.equal(lookup("account", "settings"), "read");
   // Sante / DMs lecture
   assert.equal(lookup("account", "rateLimitStatus"), "read");
   assert.equal(lookup("dms", "inbox"), "read");

@@ -80,7 +80,7 @@ about|tweets`, `timelines.home`, `trends.available|explore`,
 Écriture : `tweets.create|createThread|remove|like|unlike|retweet|unretweet`,
 `users.follow|unfollow`, `dms.send|markRead|accept`, `xchat.message|markRead|
 acceptRequest`, `users.updateProfile|updateProfileImage|updateProfileBanner|
-removeProfileBanner`, `media.create|createMetadata`.
+removeProfileBanner`, `account.updateSettings`, `media.create|createMetadata`.
 
 Tout le reste (login, mot de passe, 2FA, déactivation, logout, sessions…) → 403.
 
