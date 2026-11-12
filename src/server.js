@@ -3,6 +3,8 @@
 import express from "express";
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import config from "./config.js";
 import * as pool from "./sessions.js";
@@ -11,8 +13,28 @@ import { buildSuccess, buildError, rateLimitHttpHeaders } from "./adapter.js";
 import { decodeMediaArgs } from "./media-args.js";
 
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"));
+const require = createRequire(import.meta.url);
+
 export function workerVersion() {
   return pkg.version;
+}
+
+/**
+ * Version réellement installée d'une dépendance (package.json du
+ * paquet). `require("emusks/package.json")` est bloqué par les
+ * `exports` du paquet : on part de son point d'entrée résolu.
+ */
+export function installedVersion(name) {
+  try {
+    const entry = require.resolve(name);
+    const manifest = join(dirname(entry), "..", "package.json");
+    const installed = JSON.parse(readFileSync(manifest, "utf8"));
+    return installed?.name === name && installed?.version
+      ? String(installed.version)
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
 export function createApp({ workerToken = config.workerToken } = {}) {
@@ -41,7 +63,7 @@ export function createApp({ workerToken = config.workerToken } = {}) {
       status: "ok",
       service: "myx-emusks",
       version: workerVersion(),
-      emusks: "2.3.20",
+      emusks: installedVersion("emusks"),
       uptime_seconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });

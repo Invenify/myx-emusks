@@ -34,7 +34,8 @@ test("401 sans bearer, /health public", async () => {
   const health = await request(app, "/health");
   assert.equal(health.status, 200);
   assert.equal(health.json.status, "ok");
-  assert.equal(health.json.emusks, "2.3.20");
+  assert.match(health.json.emusks, /^\d+\.\d+\.\d+/);
+  assert.notEqual(health.json.emusks, "unknown");
 });
 
 test("action non whitelistee -> 403 (critere d'acceptation)", async () => {
