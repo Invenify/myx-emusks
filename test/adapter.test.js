@@ -111,3 +111,14 @@ test("erreurs twitter enrichies sont conservees", () => {
   const payload = buildError({ endpoint: "tweets.retweet", err, meta: null });
   assert.deepEqual(payload.error.errors, [{ code: 327, message: "You have already retweeted this Tweet" }]);
 });
+
+test("session bootstrap : kind/stage et flag session conserves", () => {
+  const err = new Error("[emusks] session bootstrap failed: 407");
+  err.status = 407;
+  err.kind = "proxy";
+  err.stage = "session_bootstrap";
+  const payload = buildError({ endpoint: "account.viewer", err, meta: null });
+  assert.equal(payload.error.kind, "proxy");
+  assert.equal(payload.error.stage, "session_bootstrap");
+  assert.equal(payload.flags.session, true);
+});

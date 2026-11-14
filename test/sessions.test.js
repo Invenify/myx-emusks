@@ -127,3 +127,58 @@ test("proxyMode reflète la configuration sans secret", async () => {
   // Ce fichier configure WORKER_PROXIES (2 entrees), pas le template.
   assert.equal(proxyMode(), "list");
 });
+
+test("bootstrap proxy : statut et kind exposes au worker", async () => {
+  setSessionFactory(() => ({
+    login: async () => {
+      throw new Error("[emusks] session bootstrap failed: 407");
+    },
+  }));
+  dropAll();
+
+  await assert.rejects(
+    () => withSession("token-proxy-kind", async () => "ok"),
+    (err) => {
+      assert.equal(err.status, 407);
+      assert.equal(err.kind, "proxy");
+      assert.equal(err.stage, "session_bootstrap");
+      assert.match(err.message, /session bootstrap failed: 407/);
+      return true;
+    },
+  );
+});
+
+test("bootstrap login echoue : kind session, pas proxy", async () => {
+  setSessionFactory(() => ({
+    login: async () => {
+      throw new Error("[emusks] failed to log in");
+    },
+  }));
+  dropAll();
+
+  await assert.rejects(
+    () => withSession("token-session-kind", async () => "ok"),
+    (err) => {
+      assert.equal(err.kind, "session");
+      assert.equal(err.status, 502);
+      return true;
+    },
+  );
+});
+
+test("jeton invalide : kind token", async () => {
+  setSessionFactory(() => ({
+    login: async () => {
+      throw new Error("invalid auth token length!");
+    },
+  }));
+  dropAll();
+
+  await assert.rejects(
+    () => withSession("bad", async () => "ok"),
+    (err) => {
+      assert.equal(err.kind, "token");
+      return true;
+    },
+  );
+});

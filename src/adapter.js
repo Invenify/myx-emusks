@@ -142,11 +142,14 @@ export function buildError({ endpoint, err, meta }) {
       message: message.slice(0, 500),
       ...(Array.isArray(err?.errors) && err.errors.length ? { errors: err.errors } : {}),
       ...(err?.code != null ? { code: err.code } : {}),
+      ...(err?.kind != null ? { kind: err.kind } : {}),
+      ...(err?.stage != null ? { stage: err.stage } : {}),
     },
     flags: {
       // Le plan exige un flag x_captcha_challenge (gel automatique cote Laravel).
       challenge: challenge || err?.x_captcha_challenge === true || err?.flag === "x_captcha_challenge",
       rate_limited: status === 429 || rateLimit?.remaining === 0,
+      session: err?.stage === "session_bootstrap",
     },
     timestamp: new Date().toISOString(),
   };

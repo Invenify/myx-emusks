@@ -78,6 +78,23 @@ function sweep() {
   }
 }
 
+function classifySessionFailure(err, status) {
+  const message = String(err?.message ?? "").toLowerCase();
+  if (/invalid auth token/.test(message)) return "token";
+  if (/failed to log in/.test(message)) return "session";
+  if (
+    [0, 407, 408, 502, 503, 504].includes(status) ||
+    /proxy|curl error|tunnel|network|timeout|timed out|econn|socket|not connected|not open/.test(message)
+  ) return "proxy";
+  if (status === 429) return "rate_limit";
+  if (/suspend|locked/.test(message)) return "account";
+  if (/challenge|captcha|arkos/.test(message)) return "challenge";
+  if (status === 401 || status === 403) return "session";
+  if (status >= 500) return "worker";
+  if (/auth|login|session|authenticate/.test(message)) return "session";
+  return "unknown";
+}
+
 async function createSession(authToken, account, clientName) {
   const identity = clientName || config.emusksClient;
   const key = keyFor(authToken, identity);
@@ -86,6 +103,10 @@ async function createSession(authToken, account, clientName) {
   try {
     await client.login({ auth_token: authToken, client: identity, proxy });
   } catch (err) {
+    const bootstrap = /session bootstrap failed\s*:\s*(\d+)/i.exec(String(err?.message ?? ""));
+    if (bootstrap) err.status = Number(bootstrap[1]);
+    err.stage = "session_bootstrap";
+    err.kind = classifySessionFailure(err, Number(err?.status ?? 0));
     err.status = err.status ?? 502;
     err.message = `login session X echoue (${key}) : ${String(err.message).slice(0, 200)}`;
     throw err;

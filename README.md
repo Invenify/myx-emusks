@@ -69,12 +69,21 @@ Réponse (succès et erreur, même forme) :
 }
 ```
 
-En cas d'erreur emusks : `success: false`, `error: { message, errors?, code? }`,
-et `flags.challenge = true` correspond au gel demandé par le plan
+En cas d'erreur emusks : `success: false`,
+`error: { message, errors?, code?, kind?, stage? }`, et
+`flags.challenge = true` correspond au gel demandé par le plan
 (`x_captcha_challenge`). L'API répond HTTP 200 avec `success:false` pour les
 erreurs métier X (rate limit, captcha, suspension) : Laravel décide selon le
 corps normalisé. Seuls 400/401/403/404 signalent des problèmes d'appel du worker
 lui-même.
+
+Pour un échec de création/réutilisation de session, le worker ajoute
+`stage: "session_bootstrap"` et `error.kind` :
+`"proxy"` (407/408/502/503/504, timeout, tunnel), `"session"` (page de login,
+401/403), `"token"` (jeton invalide), `"challenge"`, `"rate_limit"`,
+`"account"` ou `"worker"`. Le `status` reprend le code réel du bootstrap
+(0, 401, 403, 407, 408, 502…) au lieu du 502 générique. Cela permet à MyX de
+distinguer un proxy défaillant d'un compte ou d'un jeton X.
 
 ## Whitelist
 
