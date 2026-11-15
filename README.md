@@ -1,5 +1,8 @@
 # myx-emusks — worker X (Phase 1 MyX)
 
+> **v2.1.0** : identité XChat (PIN) — `/v1/xchat/identity` — et **découverte
+> anonyme** par jetons invités — `/v1/guest/call`.
+
 Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé**
 (paquet npm officiel, aucune copie locale, aucune modification).
 
@@ -26,6 +29,12 @@ Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé
 | POST | `/v1/call` | Bearer | exécuter `domain.method(args)` whitelisté |
 | GET | `/v1/sessions` | Bearer | état du pool (aucun token exposé) |
 | DELETE | `/v1/sessions` | Bearer | vider le pool (re-login forcé) |
+| POST | `/v1/xchat/identity` | Bearer | créer / charger / restaurer l'identité XChat |
+| GET | `/v1/xchat/identity?auth_token=…` | Bearer | état de l'identité (métadonnées seules) |
+| DELETE | `/v1/xchat/identity?auth_token=…` | Bearer | oublier l'identité en mémoire |
+| POST | `/v1/guest/call` | Bearer | lecture publique via le pool de jetons invités |
+| GET | `/v1/guest/status` | Bearer | état du pool (aucun jeton exposé) |
+| DELETE | `/v1/guest/status` | Bearer | réactiver un pool neuf |
 
 ### POST /v1/call
 
@@ -89,14 +98,100 @@ distinguer un proxy défaillant d'un compte ou d'un jeton X.
 
 Lecture : `search.*` (tweets/users/latest/media/typeahead), `tweets.get|getMany|
 detail|likers|retweeters`, `users.get|getByUsername|getMany|followers|following|
-about|tweets`, `timelines.home`, `trends.available|explore`,
-`notifications.timeline|badge`, `account.viewer|rateLimitStatus|settings|badgeCounts`,
-`dms.inbox|conversation|search`, `xchat.profile|conversations|inbox|requests|canMessage`.
+about|tweets`, `timelines.home|homeLatest`, `lists.timeline`, `trends.available|explore`,
+`notifications.timeline|badge|devicePosts`,
+`account.viewer|rateLimitStatus|settings|badgeCounts|underTheHood`,
+`delegates.accounts|members`, `syndication.getTweet`,
+`communities.publicTimeline`, `dms.inbox|conversation|search`,
+`xchat.profile|conversations|inbox|requests|canMessage|publicKey|publicKeys|
+isOnXChat|permissions|read|events|fingerprint|media`.
 
-Écriture : `tweets.create|createThread|remove|like|unlike|retweet|unretweet`,
-`users.follow|unfollow`, `dms.send|markRead|accept`, `xchat.message|markRead|
-acceptRequest`, `users.updateProfile|updateProfileImage|updateProfileBanner|
-removeProfileBanner`, `account.updateSettings`, `media.create|createMetadata`.
+Écriture : `tweets.create|createThread|createNote|remove|like|unlike|retweet|
+unretweet|vote`, `users.follow|unfollow`, `dms.send|markRead|accept`,
+`xchat.message|markRead|acceptRequest|declineRequest|react`,
+`users.updateProfile|updateProfileImage|updateProfileBanner|removeProfileBanner`,
+`account.updateSettings`, `media.create|createMetadata`.
+
+`account.sessions`, `account.deactivate`, `account.logout`, le login/mot de passe/2FA
+et `client.setActingAs` restent **hors whitelist** : une session ne doit jamais
+agir pour un autre compte ni révoquer des sessions.
+
+## Découverte anonyme — jetons invités
+
+Un jeton invité est ce que x.com utilise quand personne n'est connecté. Il
+n'ouvre que la lecture **publique** et il est lié à l'IP qui l'a activé : un
+pool sur Tor (un circuit par jeton) répartit la charge et évite de consommer un
+compte du parc pour de la simple récolte.
+
+`POST /v1/guest/call`
+
+```json
+{ "domain": "users", "method": "tweets", "args": ["42", { "count": 40 }] }
+```
+
+Méthodes autorisées (liste fermée) : `users.get|getByUsername|tweets|highlights`,
+`tweets.get|getMany|similar`, `communities.get|about`, `trends.available`,
+`jetfuel.topPosts`, `syndication.getTweet|profile|profileById`.
+`search.*`, `lists.*`, `tweets.detail`, `users.about|followers` restent refusés
+(compte requis) — un 403 explicite le dit.
+
+Le pool est réactivé une seule fois quand tous les jetons sont épuisés (429/401/
+code 88/239), jamais en boucle. Les jetons ne sortent **jamais** du worker :
+`GET /v1/guest/status` ne renvoie que le nombre de jetons, le transport
+(`direct`/`proxy`/`tor`), l'âge du pool et la dernière erreur.
+
+Variables : `WORKER_GUEST_ENABLED`, `WORKER_GUEST_POOL_SIZE`,
+`WORKER_GUEST_TOR` (`1` = `socks5h://127.0.0.1:9050`), `WORKER_GUEST_PROXY`,
+`WORKER_GUEST_TOKENS` (JSON ou liste séparée par des virgules, pour réutiliser
+des jetons sauvegardés).
+
+## XChat — identité de chiffrement
+
+`POST /v1/xchat/identity`
+
+```json
+{
+  "auth_token": "<token X du compte>",
+  "account": "montwitter",
+  "client": "web",
+  "mode": "ensure",
+  "pin": "2468"
+}
+```
+
+Modes :
+
+- `ensure` (défaut) — charge l'identité connue du worker ; sinon tente
+  `recover(pin)` ; sans PIN et sans identité → `XCHAT_IDENTITY_MISSING` ;
+- `create` — crée l'identité si absente (PIN 4–12 chiffres obligatoire,
+  sauvegarde Juicebox comme l'app X) ; idempotent ;
+- `recover` — force la restauration depuis le PIN (après redémarrage).
+
+Réponse (jamais de clé privée, jamais de PIN) :
+
+```json
+{
+  "success": true,
+  "data": {
+    "present": true,
+    "userId": "42",
+    "version": "100",
+    "registrationMethod": "CustomPin",
+    "pinBacked": true,
+    "created": true,
+    "recovered": false
+  }
+}
+```
+
+Erreurs métier : HTTP 200 + `success:false`, `error.code` parmi
+`XCHAT_IDENTITY_MISSING`, `XCHAT_PIN_REQUIRED`, `XCHAT_RECOVER_FAILED`,
+`XCHAT_CREATE_INCOMPLETE`, `XCHAT_UNSUPPORTED`. Les erreurs de session X
+remontent comme sur `/v1/call` (`stage: session_bootstrap`, `error.kind`).
+
+Après un redémarrage du worker, l'identité en mémoire est perdue : Laravel
+renvoie le PIN (`mode: "recover"`), le worker restaure les clés depuis les
+realms Juicebox. Le PIN ne doit donc jamais être perdu côté MyX.
 
 Tout le reste (login, mot de passe, 2FA, déactivation, logout, sessions…) → 403.
 
@@ -109,6 +204,12 @@ Voir `.env.example`. Variables clés :
 - `WORKER_SESSION_MAX`, `WORKER_SESSION_IDLE_MINUTES`, `WORKER_SESSION_TTL_MINUTES`.
 - `WORKER_EMUSKS_CLIENT` — `web` par défaut.
 - `WORKER_ALLOWED_CLIENTS` — liste des clients autorisés par le champ `client` (défaut `web,android,iphone,ipad,mac,tweetdeck`).
+- `WORKER_XCHAT_ENABLED` — `1` (défaut) autorise `/v1/xchat/identity`, `0` renvoie 403.
+- `WORKER_GUEST_ENABLED` — `1` (défaut) autorise `/v1/guest/call`, `0` renvoie 403.
+- `WORKER_GUEST_POOL_SIZE` — jetons activés au démarrage (défaut 4, 0–50).
+- `WORKER_GUEST_TOR` — `1` pour un circuit Tor par jeton, ou une URL SOCKS.
+- `WORKER_GUEST_PROXY` — proxy unique pour tout le pool (si pas de Tor).
+- `WORKER_GUEST_TOKENS` — jetons sauvegardés (JSON `createGuestToken` ou CSV).
 
 ## Développement et tests
 

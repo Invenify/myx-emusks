@@ -5,9 +5,12 @@
 //   onResponse captee corresponde sans ambiguite a l'appel en cours.
 // - Les auth_token ne sortent jamais des logs : on n'affiche que key().
 
-import { createHash } from "node:crypto";
 import Emusks from "emusks";
 import config from "./config.js";
+import { keyFor } from "./keys.js";
+import * as identityStore from "./identity.js";
+
+export { keyFor };
 
 const sessions = new Map(); // key -> entry
 const assignments = new Map(); // key -> index proxy, figee pour toujours
@@ -43,12 +46,6 @@ export function proxyFor(authToken, account) {
 export let sessionFactory = () => new Emusks();
 export function setSessionFactory(fn) {
   sessionFactory = fn;
-}
-
-export function keyFor(authToken, client = config.emusksClient) {
-  // Le client fait partie de la cle : deux identites differentes pour
-  // le meme auth_token ne doivent jamais partager une session.
-  return createHash("sha256").update(`${authToken}\u0000${client}`).digest("hex").slice(0, 16);
 }
 
 function now() {
@@ -111,6 +108,21 @@ async function createSession(authToken, account, clientName) {
     err.message = `login session X echoue (${key}) : ${String(err.message).slice(0, 200)}`;
     throw err;
   }
+
+  // Identite XChat deja connue du worker (meme processus) : on la
+  // recharge pour que les methodes xchat.* fonctionnent des la premiere
+  // requete. Apres un redemarrage, Laravel fournit le PIN et le worker
+  // passe par `xchat.recover`. Un echec ici ne tue pas la session :
+  // les DM legacy et le reste du compte restent utilisables.
+  const storedIdentity = identityStore.peek(authToken, identity);
+  if (storedIdentity && client?.xchat?.loadIdentity) {
+    try {
+      await client.xchat.loadIdentity(storedIdentity);
+    } catch {
+      // identite illisible (mise a jour emusks) : recover au prochain appel
+    }
+  }
+
   return {
     key,
     proxy,
@@ -145,16 +157,14 @@ export async function acquire(authToken, account, clientName) {
   }
 }
 
-// Execute fn en exclusion mutuelle sur la session et capture la derniere
-// meta onResponse declenchee par cet appel precis.
-export async function withSession(authToken, fn, account, clientName) {
-  const entry = await acquire(authToken, account, clientName);
-  const run = entry.tail.then(async () => {
+// Execute fn en exclusion mutuelle sur une session deja acquise et
+// capture la derniere meta onResponse declenchee par cet appel precis.
+export async function run(entry, fn) {
+  const task = entry.tail.then(async () => {
     let meta = null;
     entry.client.onResponse = (info) => {
       meta = { status: info?.status, headers: info?.headers ?? {} };
     };
-    if (meta) err.meta = meta;
     entry.lastUsed = now();
     try {
       const result = await fn(entry.client);
@@ -166,8 +176,13 @@ export async function withSession(authToken, fn, account, clientName) {
       entry.client.onResponse = null;
     }
   });
-  entry.tail = run.catch(() => {});
-  return run;
+  entry.tail = task.catch(() => {});
+  return task;
+}
+
+export async function withSession(authToken, fn, account, clientName) {
+  const entry = await acquire(authToken, account, clientName);
+  return run(entry, fn);
 }
 
 export async function drop(authToken, clientName) {

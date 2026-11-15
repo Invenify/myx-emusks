@@ -36,10 +36,24 @@ export const ALLOWED = new Map([
   ["trends.explore", "read"],
   ["notifications.timeline", "read"],
   ["notifications.badge", "read"],
+  ["notifications.devicePosts", "read"],
   ["account.viewer", "read"],
   ["account.rateLimitStatus", "read"],
   ["account.settings", "read"],
   ["account.badgeCounts", "read"],
+  // Rapport d'eligibilite X (« under the hood ») : signaux faibles
+  // avant un ban, agreges au snapshot de sante.
+  ["account.underTheHood", "read"],
+  // Delegations (act-as) : audit d'isolation multi-comptes. Lecture
+  // seule — `setActingAs` n'est PAS expose (une session ne doit jamais
+  // agir pour un autre compte).
+  ["delegates.accounts", "read"],
+  ["delegates.members", "read"],
+  // Syndication publique : verifier qu'un concours n'a pas ete supprime
+  // sans consommer de budget de compte.
+  ["syndication.getTweet", "read"],
+  // Concours en communaute, y compris sans adhesion (timeline publique).
+  ["communities.publicTimeline", "read"],
 
   // --- Lecture : DMs / XChat ---
   ["dms.inbox", "read"],
@@ -50,15 +64,27 @@ export const ALLOWED = new Map([
   ["xchat.inbox", "read"],
   ["xchat.requests", "read"],
   ["xchat.canMessage", "read"],
+  ["xchat.publicKey", "read"],
+  ["xchat.publicKeys", "read"],
+  ["xchat.isOnXChat", "read"],
+  ["xchat.permissions", "read"],
+  ["xchat.read", "read"],
+  ["xchat.events", "read"],
+  ["xchat.fingerprint", "read"],
+  ["xchat.media", "read"],
 
   // --- Ecriture : moteur de participation ---
   ["tweets.create", "write"],
   ["tweets.createThread", "write"],
+  // Reponse longue (>280) : note tweet, Premium requis.
+  ["tweets.createNote", "write"],
   ["tweets.remove", "write"],
   ["tweets.like", "write"],
   ["tweets.unlike", "write"],
   ["tweets.retweet", "write"],
   ["tweets.unretweet", "write"],
+  // Participation a un sondage (concours « vote pour … »).
+  ["tweets.vote", "write"],
   ["users.follow", "write"],
   ["users.unfollow", "write"],
 
@@ -69,6 +95,8 @@ export const ALLOWED = new Map([
   ["xchat.message", "write"],
   ["xchat.markRead", "write"],
   ["xchat.acceptRequest", "write"],
+  ["xchat.declineRequest", "write"],
+  ["xchat.react", "write"],
 
   // --- Ecriture : editeur de profil (module 9) + medias de participation ---
   ["users.updateProfile", "write"],

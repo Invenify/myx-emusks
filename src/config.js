@@ -41,6 +41,30 @@ const config = {
   // Identite client emusks (web par defaut).
   emusksClient: process.env.WORKER_EMUSKS_CLIENT || "web",
 
+  // XChat (chiffrement de bout en bout) : l'endpoint dedie
+  // /v1/xchat/identity peut creer/restaurer une identite. Desactivable
+  // (WORKER_XCHAT_ENABLED=0) pour un worker strictement DM legacy.
+  xchatEnabled: process.env.WORKER_XCHAT_ENABLED !== "0",
+
+  // Decouverte anonyme : jetons invites (guest tokens) x.com.
+  // Chaque jeton a son propre quota et est lie a l'IP qui l'a active :
+  // un pool sur Tor (un circuit par jeton) repartit la charge.
+  guestEnabled: process.env.WORKER_GUEST_ENABLED !== "0",
+  guestPoolSize: Math.min(50, Math.max(0, Number.parseInt(process.env.WORKER_GUEST_POOL_SIZE || "4", 10) || 0)),
+  // "1" => socks5h://127.0.0.1:9050 ; une URL socks5h/http est acceptee.
+  guestTor: process.env.WORKER_GUEST_TOR || "",
+  guestProxy: process.env.WORKER_GUEST_PROXY || "",
+  guestTokens: (() => {
+    const raw = (process.env.WORKER_GUEST_TOKENS || "").trim();
+    if (!raw) return [];
+    try {
+      const parsed = raw.startsWith("[") ? JSON.parse(raw) : raw.split(",").map((value) => value.trim()).filter(Boolean);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })(),
+
   // Clients autorises pour le champ optionnel "client" de /v1/call.
   // Permet de donner une identite mobile a certains comptes sans
   // changer le defaut global. "android"/"iphone" sont des identites

@@ -45,7 +45,8 @@ test("les verbes dangereux ne sont PAS dans la whitelist", () => {
 });
 
 test("n'importe quoi d'autre refuse", () => {
-  assert.equal(lookup("tweets", "vote"), null);
+  assert.equal(lookup("tweets", "vote"), "write");
+  assert.equal(lookup("xchat", "read"), "read");
   assert.equal(lookup("v1_1", "account/update_profile"), null);
   assert.equal(lookup("constructor", "prototype"), null);
   assert.ok(ALLOWED.size >= 40);
