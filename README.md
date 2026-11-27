@@ -1,7 +1,8 @@
 # myx-emusks — worker X (Phase 1 MyX)
 
-> **v2.1.0** : identité XChat (PIN) — `/v1/xchat/identity` — et **découverte
-> anonyme** par jetons invités — `/v1/guest/call`.
+> **v2.2.0** : pilotage de la version d'emusks (`EMUSKS_VERSION`, vérif live +
+> auto-redémarrage), en plus de l'identité XChat (PIN) — `/v1/xchat/identity`
+> — et de la **découverte anonyme** par jetons invités — `/v1/guest/call`.
 
 Access point HTTP unique entre Laravel (MyX) et X, via **emusks** (paquet npm
 officiel, aucune copie locale, aucune modification).
