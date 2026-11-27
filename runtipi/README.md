@@ -48,7 +48,22 @@ WORKER_PROXY_TEMPLATE=http://res-fr-sid-{account}:op-xxxxxx@proxy.op.wtf:58996
 WORKER_SESSION_MAX=50
 WORKER_SESSION_IDLE_MINUTES=30
 WORKER_SESSION_TTL_MINUTES=180
+
+# Version d'emusks installee au demarrage (vide = version de l'image).
+# En production, epingler une version exacte (ex. 2.3.21) : l'install runtime
+# contourne le sha512 du lockfile. "latest" est reserve aux tests/convenance.
+EMUSKS_VERSION=
+# Verification live du registry npm (minutes). 0 = desactivee. Ne s'active que
+# si EMUSKS_VERSION=latest. Une version plus recente -> exit 42 ; Runtipi
+# (restart: unless-stopped) relance le conteneur pour installer la mise a jour.
+EMUSKS_UPDATE_CHECK_MINUTES=0
 ```
+
+> **Mode `EMUSKS_VERSION`** : par defaut (vide), l'image sert la version figee
+> au build avec l'integrite du lockfile. Definir la variable installe la
+> version demandee au demarrage (`npm install`), en fail-fast si le registry
+> est injoignable ou la version inexistante. Recommande en prod : une version
+> exacte, pas `latest`.
 
 Les identifiants op.wtf (user:pass de la passerelle sticky) ne vivent **que**
 dans ce fichier, jamais dans Laravel (qui n'envoie qu'un label de compte non

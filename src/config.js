@@ -41,6 +41,12 @@ const config = {
   // Identite client emusks (web par defaut).
   emusksClient: process.env.WORKER_EMUSKS_CLIENT || "web",
 
+  // Version d'emusks installee au demarrage par docker-entrypoint.sh.
+  // Vide = version figee au build ; "latest" = derniere publiee.
+  emusksVersion: process.env.EMUSKS_VERSION || "",
+  // Verif live du registry (minutes) : activee seulement si EMUSKS_VERSION=latest.
+  emusksUpdateCheckMinutes: Number.parseInt(process.env.EMUSKS_UPDATE_CHECK_MINUTES || "0", 10) || 0,
+
   // XChat (chiffrement de bout en bout) : l'endpoint dedie
   // /v1/xchat/identity peut creer/restaurer une identite. Desactivable
   // (WORKER_XCHAT_ENABLED=0) pour un worker strictement DM legacy.

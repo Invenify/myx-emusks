@@ -22,6 +22,10 @@ services:
       - WORKER_SESSION_MAX=${WORKER_SESSION_MAX:-50}
       - WORKER_SESSION_IDLE_MINUTES=${WORKER_SESSION_IDLE_MINUTES:-30}
       - WORKER_SESSION_TTL_MINUTES=${WORKER_SESSION_TTL_MINUTES:-180}
+      # Version d'emusks installee au demarrage (vide = version de l'image).
+      # "latest" + EMUSKS_UPDATE_CHECK_MINUTES>0 active la verif live.
+      - EMUSKS_VERSION=${EMUSKS_VERSION:-}
+      - EMUSKS_UPDATE_CHECK_MINUTES=${EMUSKS_UPDATE_CHECK_MINUTES:-0}
       # Login X via proxy residientiel : le bootstrap GET x.com depasse parfois
       # les 8s du fast-path emusks -> budget elargi a 30s (evite les faux
       # "cycletls worker timeout" au premier login d'une session).

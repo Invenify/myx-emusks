@@ -3,11 +3,14 @@
 > **v2.1.0** : identité XChat (PIN) — `/v1/xchat/identity` — et **découverte
 > anonyme** par jetons invités — `/v1/guest/call`.
 
-Access point HTTP unique entre Laravel (MyX) et X, via **emusks 2.3.20 épinglé**
-(paquet npm officiel, aucune copie locale, aucune modification).
+Access point HTTP unique entre Laravel (MyX) et X, via **emusks** (paquet npm
+officiel, aucune copie locale, aucune modification).
 
-- **emusks `2.3.20` exact** (`package-lock.json` vérifie via sha512 :
+- **emusks épinglé au build** (`2.3.20`, `package-lock.json` vérifie via sha512 :
   `sha512-2ZWGvBR2FpRm2+JErIqLTQV8i1FVGPR/NdA6A9RdrLA9nZoPHUm/cydqzz+oUZdKc/rn5KXFO8WLHRVvXjgOwg==`).
+  La version est pilotable au démarrage via `EMUSKS_VERSION` (voir
+  « Version d'emusks (runtime) ») ; par défaut, aucun install runtime et
+  l'intégrité du lockfile est conservée.
 - **Pool de sessions** réutilisables par `auth_token` (LRU + TTL/idle). Depuis **v2.0.8**, la clé inclut aussi l'identité client (voir `client`).
 - **Identité client optionnelle par appel** (v2.0.8) : `client` sur `/v1/call` (`web`, `android`, `iphone`, `ipad`, `mac`, `tweetdeck`), sinon `WORKER_EMUSKS_CLIENT` (web).
 - **Proxy sticky** par compte X : `WORKER_PROXY_TEMPLATE` (format op.wtf,
@@ -210,6 +213,37 @@ Voir `.env.example`. Variables clés :
 - `WORKER_GUEST_TOR` — `1` pour un circuit Tor par jeton, ou une URL SOCKS.
 - `WORKER_GUEST_PROXY` — proxy unique pour tout le pool (si pas de Tor).
 - `WORKER_GUEST_TOKENS` — jetons sauvegardés (JSON `createGuestToken` ou CSV).
+- `EMUSKS_VERSION` — version d'emusks installée au démarrage (vide = version de
+  l'image, `<semver>` = version exacte, `latest` = dernière publiée).
+- `EMUSKS_UPDATE_CHECK_MINUTES` — vérification live du registry npm (0 =
+  désactivée, ne s'active qu'avec `EMUSKS_VERSION=latest`).
+
+## Version d'emusks (runtime)
+
+L'image embarque une version d'emusks figée au build (`2.3.20`, lockfile
+sha512 vérifié). Le script `docker-entrypoint.sh` permet de la piloter sans
+reconstruire l'image :
+
+| `EMUSKS_VERSION` | Effet |
+|---|---|
+| vide (défaut) | version du build, **aucun install runtime** (lockfile intact) |
+| `<semver>` (ex. `2.4.0`) | `npm install emusks@<semver>` au démarrage, pas de vérif live |
+| `latest` | `npm install emusks@latest` + vérif live possible |
+
+En mode `latest` **et** `EMUSKS_UPDATE_CHECK_MINUTES>0`, le worker interroge
+périodiquement `https://registry.npmjs.org/emusks/latest`. Si une version
+strictement plus récente est publiée, il journalise puis `exit 42` ; Docker
+(`restart: unless-stopped`) relance le conteneur et l'entrypoint réinstalle
+`latest`. Une erreur réseau ne provoque qu'un `warn` (pas de sortie).
+
+- **Fail-fast** : si l'install demandée échoue (version inexistante, registry
+  injoignable), l'entrypoint log l'erreur et sort en non-zéro ; Docker/Runtipi
+  retente. Suppose donc un registry joignable au démarrage.
+- **Intégrité** : dès que `EMUSKS_VERSION` est défini, l'install runtime
+  contourne le sha512 épinglé du lockfile (`--no-save --no-package-lock`).
+- **Production** : épingler une version exacte. `latest` est un mode de
+  convenance/test — une release emusks cassée s'installerait au redémarrage
+  (crash-loop possible).
 
 ## Développement et tests
 
