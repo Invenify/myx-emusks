@@ -116,8 +116,8 @@ test("eviction LRU quand le pool est plein", async () => {
 
 test("proxyLabel ne fuite jamais le mot de passe op.wtf", async () => {
   const { proxyLabel } = await import("../src/sessions.js");
-  const lbl = proxyLabel("http://res-fr-sid-montwitter:op-super-secret@proxy.op.wtf:58996");
-  assert.equal(lbl, "res-fr-sid-montwitter@proxy.op.wtf:58996");
+  const lbl = proxyLabel("http://ultra-fr-sid-montwitter-ttl-24h:op-super-secret@proxy.op.wtf:58996");
+  assert.equal(lbl, "ultra-fr-sid-montwitter-ttl-24h@proxy.op.wtf:58996");
   assert.ok(!lbl.includes("op-super-secret"));
   assert.equal(proxyLabel(null), null);
 });

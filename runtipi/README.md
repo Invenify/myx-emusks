@@ -43,7 +43,7 @@ WORKER_TOKEN=<token long aléatoire>
 # Sticky sessions op.wtf : {account} est remplacé par le label du compte X
 # envoyé par Laravel (champ "account" de /v1/call), sinon par une clé dérivée
 # du token. Les identifiants op.wtf restent uniquement dans ce fichier.
-WORKER_PROXY_TEMPLATE=http://res-fr-sid-{account}:op-xxxxxx@proxy.op.wtf:58996
+WORKER_PROXY_TEMPLATE=http://ultra-fr-sid-{account}-ttl-24h:op-xxxxxx@proxy.op.wtf:58996
 
 WORKER_SESSION_MAX=50
 WORKER_SESSION_IDLE_MINUTES=30

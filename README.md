@@ -15,8 +15,9 @@ officiel, aucune copie locale, aucune modification).
 - **Pool de sessions** réutilisables par `auth_token` (LRU + TTL/idle). Depuis **v2.0.8**, la clé inclut aussi l'identité client (voir `client`).
 - **Identité client optionnelle par appel** (v2.0.8) : `client` sur `/v1/call` (`web`, `android`, `iphone`, `ipad`, `mac`, `tweetdeck`), sinon `WORKER_EMUSKS_CLIENT` (web).
 - **Proxy sticky** par compte X : `WORKER_PROXY_TEMPLATE` (format op.wtf,
-  `{account}` = label de compte) ou liste `WORKER_PROXIES` — fourni
-  uniquement par l'env du worker, jamais via l'API (champ `proxy` → 400).
+  offre Ultra `ultra-fr-sid-{account}-ttl-24h`, `{account}` = label de compte)
+  ou liste `WORKER_PROXIES` — fourni uniquement par l'env du worker, jamais
+  via l'API (champ `proxy` → 400).
 - **Whitelist read/write** stricte : toute action absente → HTTP 403.
 - **Bearer `WORKER_TOKEN`** obligatoire sur `/v1/*`.
 - **Adaptateur de réponse** : normalisation de tous les retours emusks en

@@ -27,7 +27,7 @@ const config = {
   // 1) WORKER_PROXY_TEMPLATE (recommande, format op.wtf) : gabarit avec le
   //    marqueur {account}, remplace par le label du compte X (champ
   //    optionnel "account" de /v1/call) ou par une cle derivee du token.
-  //    Ex. : http://res-fr-sid-{account}:op-xxxxxx@proxy.op.wtf:58996
+  //    Ex. : http://ultra-fr-sid-{account}-ttl-24h:op-xxxxxx@proxy.op.wtf:58996
   //    Le template a priorite sur la liste.
   //
   // 2) WORKER_PROXIES : liste d'URL completes (une par ligne/virgule),
